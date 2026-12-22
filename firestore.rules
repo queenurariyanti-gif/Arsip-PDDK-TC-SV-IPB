@@ -1,0 +1,491 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function sanitizeEmailKey(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email.lower() == 'nurariynti@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isPengurus() {
+      return isAdmin() || (
+        isVerifiedUser()
+        && exists(/databases/$(database)/documents/authorizedEmails/$(sanitizeEmailKey(request.auth.token.email)))
+        && get(/databases/$(database)/documents/authorizedEmails/$(sanitizeEmailKey(request.auth.token.email))).data.email == request.auth.token.email.lower()
+      );
+    }
+
+    function isAllowedPengurusSection(sectionKey) {
+      let emailDocPath = /databases/$(database)/documents/authorizedEmails/$(sanitizeEmailKey(request.auth.token.email));
+      return isAdmin() || (
+        isVerifiedUser()
+        && exists(emailDocPath)
+        && get(emailDocPath).data.email == request.auth.token.email.lower()
+        && (
+          get(emailDocPath).data.role == 'admin'
+          || !('allowedSections' in get(emailDocPath).data)
+          || ('*' in get(emailDocPath).data.allowedSections)
+          || (sectionKey in get(emailDocPath).data.allowedSections)
+        )
+      );
+    }
+
+    function isValidPeriodId(val) {
+      return val is string && val.size() == 9 && val.matches('^[0-9]{4}-[0-9]{4}$');
+    }
+
+    function isValidDate(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidOptionalDate(val) {
+      return val is string && val.size() <= 10 && (val == '' || val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+
+    function isValidOptionalUrl(val) {
+      return val is string && val.size() <= 400 && (val == '' || val.matches('^https?://.*'));
+    }
+
+    function isStringBounded(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 240));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'createdAt', 'updatedAt'])
+        && isStringBounded(data.email, 3, 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuthorizedEmail(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'allowedSections', 'addedBy', 'createdAt', 'updatedAt'])
+        && isStringBounded(data.email, 3, 160)
+        && isStringBounded(data.displayName, 1, 100)
+        && data.role in ['pengurus', 'admin']
+        && (!('allowedSections' in data) || isBoundedStringList(data.allowedSections, 20))
+        && isStringBounded(data.addedBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceSettings(data) {
+      return data.keys().hasAll(['departmentName', 'cabinetName', 'activePeriodId', 'periods', 'editPinHash', 'seedInitialized', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['departmentName', 'cabinetName', 'activePeriodId', 'periods', 'editPinHash', 'seedInitialized', 'updatedBy', 'updatedAt'])
+        && isStringBounded(data.departmentName, 1, 120)
+        && isStringBounded(data.cabinetName, 1, 120)
+        && isValidPeriodId(data.activePeriodId)
+        && data.periods is list && data.periods.size() >= 1 && data.periods.size() <= 20 && isValidPeriodId(data.periods[0])
+        && isStringBounded(data.editPinHash, 0, 128)
+        && data.seedInitialized is bool
+        && isStringBounded(data.updatedBy, 1, 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['name', 'nim', 'division', 'role', 'periodId', 'birthDate', 'status', 'notes', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'nim', 'division', 'role', 'periodId', 'birthDate', 'status', 'notes', 'ownerId', 'createdAt', 'updatedAt'])
+        && isStringBounded(data.name, 1, 100)
+        && isStringBounded(data.nim, 0, 40)
+        && isStringBounded(data.division, 1, 60)
+        && isStringBounded(data.role, 1, 80)
+        && isValidPeriodId(data.periodId)
+        && isValidOptionalDate(data.birthDate)
+        && data.status in ['aktif', 'demisioner', 'cuti']
+        && isStringBounded(data.notes, 0, 500)
+        && isStringBounded(data.ownerId, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemberContact(data) {
+      return data.keys().hasAll(['email', 'phone', 'address', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'phone', 'address', 'updatedBy', 'updatedAt'])
+        && isStringBounded(data.email, 0, 160)
+        && isStringBounded(data.phone, 0, 40)
+        && isStringBounded(data.address, 0, 300)
+        && isStringBounded(data.updatedBy, 1, 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProgram(data) {
+      return data.keys().hasAll(['title', 'category', 'periodId', 'pic', 'schedule', 'status', 'target', 'realization', 'score', 'evaluation', 'followUp', 'docLink', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'category', 'periodId', 'pic', 'schedule', 'status', 'target', 'realization', 'score', 'evaluation', 'followUp', 'docLink', 'ownerId', 'createdAt', 'updatedAt'])
+        && isStringBounded(data.title, 1, 140)
+        && data.category in ['pendidikan', 'pengabdian', 'internal']
+        && isValidPeriodId(data.periodId)
+        && isStringBounded(data.pic, 1, 100)
+        && isStringBounded(data.schedule, 0, 80)
+        && data.status in ['rencana', 'berjalan', 'selesai', 'ditunda']
+        && isStringBounded(data.target, 0, 400)
+        && isStringBounded(data.realization, 0, 400)
+        && (data.score is number && data.score >= 0 && data.score <= 100)
+        && isStringBounded(data.evaluation, 0, 1200)
+        && isStringBounded(data.followUp, 0, 800)
+        && isValidOptionalUrl(data.docLink)
+        && isStringBounded(data.ownerId, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLetter(data) {
+      return data.keys().hasAll(['letterNumber', 'type', 'subject', 'counterparty', 'letterDate', 'dueDate', 'periodId', 'trackerStatus', 'pic', 'notes', 'fileUrl', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['letterNumber', 'type', 'subject', 'counterparty', 'letterDate', 'dueDate', 'periodId', 'trackerStatus', 'pic', 'notes', 'fileUrl', 'ownerId', 'createdAt', 'updatedAt'])
+        && isStringBounded(data.letterNumber, 0, 80)
+        && data.type in ['masuk', 'keluar']
+        && isStringBounded(data.subject, 1, 160)
+        && isStringBounded(data.counterparty, 1, 120)
+        && isValidDate(data.letterDate)
+        && isValidOptionalDate(data.dueDate)
+        && isValidPeriodId(data.periodId)
+        && data.trackerStatus in ['draft', 'review', 'ttd', 'terkirim', 'diarsipkan']
+        && isStringBounded(data.pic, 0, 100)
+        && isStringBounded(data.notes, 0, 800)
+        && isValidOptionalUrl(data.fileUrl)
+        && isStringBounded(data.ownerId, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLetterTemplate(data) {
+      return data.keys().hasAll(['title', 'category', 'summary', 'body', 'placeholders', 'docUrl', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'category', 'summary', 'body', 'placeholders', 'docUrl', 'ownerId', 'createdAt', 'updatedAt'])
+        && isStringBounded(data.title, 1, 140)
+        && data.category in ['undangan', 'peminjaman', 'permohonan', 'keterangan', 'kerjasama', 'lainnya']
+        && isStringBounded(data.summary, 0, 300)
+        && isStringBounded(data.body, 1, 5000)
+        && isBoundedStringList(data.placeholders, 15)
+        && isValidOptionalUrl(data.docUrl)
+        && isStringBounded(data.ownerId, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCalendarEvent(data) {
+      return data.keys().hasAll(['title', 'calendarType', 'category', 'startDate', 'endDate', 'location', 'description', 'periodId', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'calendarType', 'category', 'startDate', 'endDate', 'location', 'description', 'periodId', 'ownerId', 'createdAt', 'updatedAt'])
+        && isStringBounded(data.title, 1, 140)
+        && data.calendarType in ['akademik', 'departemen']
+        && data.category in ['rapat', 'proker', 'deadline', 'ujian', 'libur', 'krs', 'lainnya']
+        && isValidDate(data.startDate)
+        && isValidOptionalDate(data.endDate)
+        && isStringBounded(data.location, 0, 120)
+        && isStringBounded(data.description, 0, 600)
+        && isValidPeriodId(data.periodId)
+        && isStringBounded(data.ownerId, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJobdesk(data) {
+      return data.keys().hasAll(['title', 'division', 'summary', 'responsibilities', 'cadence', 'sopUrl', 'order', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'division', 'summary', 'responsibilities', 'cadence', 'sopUrl', 'order', 'ownerId', 'createdAt', 'updatedAt'])
+        && isStringBounded(data.title, 1, 120)
+        && isStringBounded(data.division, 1, 80)
+        && isStringBounded(data.summary, 0, 500)
+        && isBoundedStringList(data.responsibilities, 20)
+        && isStringBounded(data.cadence, 0, 100)
+        && isValidOptionalUrl(data.sopUrl)
+        && (data.order is number && data.order >= 0 && data.order <= 999)
+        && isStringBounded(data.ownerId, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMeeting(data) {
+      return data.keys().hasAll(['title', 'meetingDate', 'location', 'summary', 'minutesUrl', 'periodId', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'meetingDate', 'location', 'summary', 'minutesUrl', 'periodId', 'ownerId', 'createdAt', 'updatedAt'])
+        && isStringBounded(data.title, 1, 140)
+        && isValidDate(data.meetingDate)
+        && isStringBounded(data.location, 0, 120)
+        && isStringBounded(data.summary, 0, 800)
+        && isValidOptionalUrl(data.minutesUrl)
+        && isValidPeriodId(data.periodId)
+        && isStringBounded(data.ownerId, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceRecord(data) {
+      return data.keys().hasAll(['memberName', 'division', 'status', 'note', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['memberName', 'division', 'status', 'note', 'updatedBy', 'updatedAt'])
+        && isStringBounded(data.memberName, 1, 100)
+        && isStringBounded(data.division, 0, 60)
+        && data.status in ['hadir', 'izin', 'sakit', 'alpa']
+        && isStringBounded(data.note, 0, 240)
+        && isStringBounded(data.updatedBy, 1, 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceSection(data) {
+      return data.keys().hasAll(['sectionKey', 'payloadJson', 'version', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['sectionKey', 'payloadJson', 'version', 'updatedBy', 'updatedAt'])
+        && data.sectionKey in ['site', 'theme', 'menus', 'members', 'prokers', 'guides', 'letters', 'archivePeriods', 'attendance', 'committees', 'notulensi', 'calendars', 'jobGuides', 'customPages']
+        && isStringBounded(data.payloadJson, 2, 250000)
+        && (data.version is number && data.version >= 1 && data.version <= 1000000)
+        && isStringBounded(data.updatedBy, 1, 128)
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Connection Probe (read-only for signed-in users) ---
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow write: if false;
+    }
+
+    // --- Real-time TC SV IPB Modular Workspace Sections ---
+    match /workspaceDocs/{sectionId} {
+      allow get: if isValidId(sectionId) && isPengurus();
+      allow list: if isPengurus();
+      allow create: if isValidId(sectionId) && isAllowedPengurusSection(sectionId)
+        && isValidWorkspaceSection(incoming())
+        && sectionId == incoming().sectionKey
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sectionId) && isAllowedPengurusSection(sectionId)
+        && isValidWorkspaceSection(incoming())
+        && sectionId == existing().sectionKey
+        && incoming().sectionKey == existing().sectionKey
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['payloadJson', 'version', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(sectionId) && isAdmin();
+    }
+
+    // --- Admins Collection ---
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminRecord(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(uid) && isValidAdminRecord(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    // --- Authorized Pengurus Email Allowlist ---
+    match /authorizedEmails/{emailKey} {
+      allow get: if isVerifiedUser() && (emailKey == sanitizeEmailKey(request.auth.token.email) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(emailKey) && isValidAuthorizedEmail(incoming())
+        && incoming().email == incoming().email.lower()
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(emailKey) && isValidAuthorizedEmail(incoming())
+        && incoming().email == existing().email
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'allowedSections', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(emailKey);
+    }
+
+    // --- Workspace Settings ---
+    match /settings/{docId} {
+      allow get: if docId == 'workspace' && isPengurus();
+      allow list: if false;
+      allow create: if docId == 'workspace' && isAdmin() && isValidWorkspaceSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if docId == 'workspace' && isAdmin() && isValidWorkspaceSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['departmentName', 'cabinetName', 'activePeriodId', 'periods', 'editPinHash', 'seedInitialized', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // --- Members & Isolated PII Contact ---
+    match /members/{memberId} {
+      allow get: if isValidId(memberId) && isPengurus();
+      allow list: if isPengurus();
+      allow create: if isPengurus() && isValidId(memberId) && isValidMember(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isPengurus() && isValidId(memberId) && isValidMember(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'nim', 'division', 'role', 'periodId', 'birthDate', 'status', 'notes', 'updatedAt']);
+      allow delete: if isPengurus() && isValidId(memberId);
+
+      match /private/{contactDoc} {
+        allow get: if contactDoc == 'contact' && isValidId(memberId) && isPengurus();
+        allow list: if false;
+        allow create: if contactDoc == 'contact' && isValidId(memberId) && isPengurus()
+          && exists(/databases/$(database)/documents/members/$(memberId))
+          && isValidMemberContact(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow update: if contactDoc == 'contact' && isValidId(memberId) && isPengurus()
+          && exists(/databases/$(database)/documents/members/$(memberId))
+          && isValidMemberContact(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'address', 'updatedBy', 'updatedAt']);
+        allow delete: if contactDoc == 'contact' && isValidId(memberId) && isPengurus();
+      }
+    }
+
+    // --- Programs (Evaluasi Proker) ---
+    match /programs/{programId} {
+      allow get: if isValidId(programId) && isPengurus();
+      allow list: if isPengurus();
+      allow create: if isPengurus() && isValidId(programId) && isValidProgram(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isPengurus() && isValidId(programId) && isValidProgram(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'periodId', 'pic', 'schedule', 'status', 'target', 'realization', 'score', 'evaluation', 'followUp', 'docLink', 'updatedAt']);
+      allow delete: if isPengurus() && isValidId(programId);
+    }
+
+    // --- Letters (List Surat & Letter Tracker) ---
+    match /letters/{letterId} {
+      allow get: if isValidId(letterId) && isPengurus();
+      allow list: if isPengurus();
+      allow create: if isPengurus() && isValidId(letterId) && isValidLetter(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isPengurus() && isValidId(letterId) && isValidLetter(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['letterNumber', 'type', 'subject', 'counterparty', 'letterDate', 'dueDate', 'periodId', 'trackerStatus', 'pic', 'notes', 'fileUrl', 'updatedAt']);
+      allow delete: if isPengurus() && isValidId(letterId);
+    }
+
+    // --- Letter Templates ---
+    match /letterTemplates/{templateId} {
+      allow get: if isValidId(templateId) && isPengurus();
+      allow list: if isPengurus();
+      allow create: if isPengurus() && isValidId(templateId) && isValidLetterTemplate(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isPengurus() && isValidId(templateId) && isValidLetterTemplate(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'summary', 'body', 'placeholders', 'docUrl', 'updatedAt']);
+      allow delete: if isPengurus() && isValidId(templateId);
+    }
+
+    // --- Calendar Events (Akademik & Departemen) ---
+    match /calendarEvents/{eventId} {
+      allow get: if isValidId(eventId) && isPengurus();
+      allow list: if isPengurus();
+      allow create: if isPengurus() && isValidId(eventId) && isValidCalendarEvent(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isPengurus() && isValidId(eventId) && isValidCalendarEvent(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'calendarType', 'category', 'startDate', 'endDate', 'location', 'description', 'periodId', 'updatedAt']);
+      allow delete: if isPengurus() && isValidId(eventId);
+    }
+
+    // --- Jobdesk Guide ---
+    match /jobdesks/{jobdeskId} {
+      allow get: if isValidId(jobdeskId) && isPengurus();
+      allow list: if isPengurus();
+      allow create: if isPengurus() && isValidId(jobdeskId) && isValidJobdesk(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isPengurus() && isValidId(jobdeskId) && isValidJobdesk(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'division', 'summary', 'responsibilities', 'cadence', 'sopUrl', 'order', 'updatedAt']);
+      allow delete: if isPengurus() && isValidId(jobdeskId);
+    }
+
+    // --- Meetings (Presensi Radept) & Attendance Subcollection ---
+    match /meetings/{meetingId} {
+      allow get: if isValidId(meetingId) && isPengurus();
+      allow list: if isPengurus();
+      allow create: if isPengurus() && isValidId(meetingId) && isValidMeeting(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isPengurus() && isValidId(meetingId) && isValidMeeting(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'meetingDate', 'location', 'summary', 'minutesUrl', 'periodId', 'updatedAt']);
+      allow delete: if isPengurus() && isValidId(meetingId);
+
+      match /attendance/{memberId} {
+        allow get: if isValidId(meetingId) && isValidId(memberId) && isPengurus();
+        allow list: if isValidId(meetingId) && isPengurus();
+        allow create: if isValidId(meetingId) && isValidId(memberId) && isPengurus()
+          && exists(/databases/$(database)/documents/meetings/$(meetingId))
+          && isValidAttendanceRecord(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(meetingId) && isValidId(memberId) && isPengurus()
+          && exists(/databases/$(database)/documents/meetings/$(meetingId))
+          && isValidAttendanceRecord(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['memberName', 'division', 'status', 'note', 'updatedBy', 'updatedAt']);
+        allow delete: if isValidId(meetingId) && isValidId(memberId) && isPengurus();
+      }
+    }
+  }
+}

@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator account registered by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt", "updatedAt"]
+    },
+    "AuthorizedEmail": {
+      "title": "AuthorizedEmail",
+      "description": "Allowlisted pengurus email permitted to read archive records and edit assigned sections.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["pengurus", "admin"] },
+        "allowedSections": { "type": "array" },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "addedBy", "createdAt", "updatedAt"]
+    },
+    "WorkspaceSettings": {
+      "title": "WorkspaceSettings",
+      "description": "Global archive configuration including active period, available periods, and SHA-256 hash of edit mode PIN.",
+      "type": "object",
+      "properties": {
+        "departmentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "cabinetName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "activePeriodId": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}-[0-9]{4}$" },
+        "periods": { "type": "array" },
+        "editPinHash": { "type": "string", "maxLength": 128 },
+        "seedInitialized": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["departmentName", "cabinetName", "activePeriodId", "periods", "editPinHash", "seedInitialized", "updatedBy", "updatedAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Non-PII organizational profile of a department member for directory and birthday tracking.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "nim": { "type": "string", "maxLength": 40 },
+        "division": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "role": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "periodId": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}-[0-9]{4}$" },
+        "birthDate": { "type": "string", "maxLength": 10, "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
+        "status": { "type": "string", "enum": ["aktif", "demisioner", "cuti"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "nim", "division", "role", "periodId", "birthDate", "status", "notes", "ownerId", "createdAt", "updatedAt"]
+    },
+    "MemberContact": {
+      "title": "MemberContact",
+      "description": "Isolated PII contact information for a department member.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 300 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "phone", "address", "updatedBy", "updatedAt"]
+    },
+    "Program": {
+      "title": "Program",
+      "description": "Program kerja record including target, realization, evaluation summary, and follow-up.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["pendidikan", "pengabdian", "internal"] },
+        "periodId": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}-[0-9]{4}$" },
+        "pic": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "schedule": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["rencana", "berjalan", "selesai", "ditunda"] },
+        "target": { "type": "string", "maxLength": 400 },
+        "realization": { "type": "string", "maxLength": 400 },
+        "score": { "type": "number" },
+        "evaluation": { "type": "string", "maxLength": 1200 },
+        "followUp": { "type": "string", "maxLength": 800 },
+        "docLink": { "type": "string", "maxLength": 400 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "periodId", "pic", "schedule", "status", "target", "realization", "score", "evaluation", "followUp", "docLink", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Letter": {
+      "title": "Letter",
+      "description": "Incoming or outgoing letter archive item with tracker workflow status.",
+      "type": "object",
+      "properties": {
+        "letterNumber": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "enum": ["masuk", "keluar"] },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "counterparty": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "letterDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "dueDate": { "type": "string", "maxLength": 10, "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
+        "periodId": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}-[0-9]{4}$" },
+        "trackerStatus": { "type": "string", "enum": ["draft", "review", "ttd", "terkirim", "diarsipkan"] },
+        "pic": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 800 },
+        "fileUrl": { "type": "string", "maxLength": 400 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["letterNumber", "type", "subject", "counterparty", "letterDate", "dueDate", "periodId", "trackerStatus", "pic", "notes", "fileUrl", "ownerId", "createdAt", "updatedAt"]
+    },
+    "LetterTemplate": {
+      "title": "LetterTemplate",
+      "description": "Reusable letter template with copyable text and external document link.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["undangan", "peminjaman", "permohonan", "keterangan", "kerjasama", "lainnya"] },
+        "summary": { "type": "string", "maxLength": 300 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "placeholders": { "type": "array" },
+        "docUrl": { "type": "string", "maxLength": 400 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "summary", "body", "placeholders", "docUrl", "ownerId", "createdAt", "updatedAt"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Academic or departmental calendar event.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "calendarType": { "type": "string", "enum": ["akademik", "departemen"] },
+        "category": { "type": "string", "enum": ["rapat", "proker", "deadline", "ujian", "libur", "krs", "lainnya"] },
+        "startDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "endDate": { "type": "string", "maxLength": 10, "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
+        "location": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "periodId": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}-[0-9]{4}$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "calendarType", "category", "startDate", "endDate", "location", "description", "periodId", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Jobdesk": {
+      "title": "Jobdesk",
+      "description": "Job description guide and SOP reference for department positions and divisions.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "division": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "responsibilities": { "type": "array" },
+        "cadence": { "type": "string", "maxLength": 100 },
+        "sopUrl": { "type": "string", "maxLength": 400 },
+        "order": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "division", "summary", "responsibilities", "cadence", "sopUrl", "order", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Meeting": {
+      "title": "Meeting",
+      "description": "Department meeting (Radept) session header for attendance tracking.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "meetingDate": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "location": { "type": "string", "maxLength": 120 },
+        "summary": { "type": "string", "maxLength": 800 },
+        "minutesUrl": { "type": "string", "maxLength": 400 },
+        "periodId": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}-[0-9]{4}$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "meetingDate", "location", "summary", "minutesUrl", "periodId", "ownerId", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Per-member attendance status inside a specific Radept meeting session.",
+      "type": "object",
+      "properties": {
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "division": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["hadir", "izin", "sakit", "alpa"] },
+        "note": { "type": "string", "maxLength": 240 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberName", "division", "status", "note", "updatedBy", "updatedAt"]
+    },
+    "WorkspaceSection": {
+      "title": "WorkspaceSection",
+      "description": "Modular JSON section document for real-time synchronization of the TC SV IPB archive workspace.",
+      "type": "object",
+      "properties": {
+        "sectionKey": {
+          "type": "string",
+          "enum": ["site", "theme", "menus", "members", "prokers", "guides", "letters", "archivePeriods", "attendance", "committees", "notulensi", "calendars", "jobGuides", "customPages"]
+        },
+        "payloadJson": { "type": "string", "minLength": 2, "maxLength": 250000 },
+        "version": { "type": "number" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionKey", "payloadJson", "version", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role records keyed by Firebase Auth UID."
+    },
+    "/authorizedEmails/{emailKey}": {
+      "schema": { "$ref": "#/entities/AuthorizedEmail" },
+      "description": "Authorized pengurus email allowlist keyed by sanitized lowercase email."
+    },
+    "/settings/workspace": {
+      "schema": { "$ref": "#/entities/WorkspaceSettings" },
+      "description": "Single workspace configuration document."
+    },
+    "/workspaceDocs/{sectionId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSection" },
+      "description": "Real-time modular workspace sections for Arsip Pendidikan & Pengabdian TC SV IPB."
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Department member profiles across periods."
+    },
+    "/members/{memberId}/private/contact": {
+      "schema": { "$ref": "#/entities/MemberContact" },
+      "description": "Isolated PII contact details for each member."
+    },
+    "/programs/{programId}": {
+      "schema": { "$ref": "#/entities/Program" },
+      "description": "Evaluasi program kerja records."
+    },
+    "/letters/{letterId}": {
+      "schema": { "$ref": "#/entities/Letter" },
+      "description": "Incoming/outgoing letters and tracker workflow items."
+    },
+    "/letterTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/LetterTemplate" },
+      "description": "Reusable letter templates."
+    },
+    "/calendarEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarEvent" },
+      "description": "Academic and departmental calendar events."
+    },
+    "/jobdesks/{jobdeskId}": {
+      "schema": { "$ref": "#/entities/Jobdesk" },
+      "description": "Department jobdesk guides and SOP links."
+    },
+    "/meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/Meeting" },
+      "description": "Radept meeting sessions."
+    },
+    "/meetings/{meetingId}/attendance/{memberId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Per-member attendance entries for each Radept meeting."
+    }
+  }
+}

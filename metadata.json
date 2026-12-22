@@ -1,0 +1,6 @@
+{
+  "name": "Arsip Pendikab",
+  "description": "Portal arsip terpadu Departemen Pendidikan dan Pengabdian dengan penyimpanan online, Mode Edit terkunci PIN, persuratan, evaluasi proker, kalender, presensi rapat, dan arsip lintas periode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

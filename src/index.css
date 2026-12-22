@@ -1,0 +1,164 @@
+@import "tailwindcss";
+
+:root {
+  --c-primary: #CBD83B;
+  --c-primary-ink: #162311;
+  --c-secondary: #A88AED;
+  --c-secondary-ink: #FFFFFF;
+  --c-accent: #BA0001;
+  --c-accent-ink: #FFFFFF;
+  --c-bg: #FFFEEC;
+  --c-surface: 255, 255, 245;
+  --c-surface-alpha: 0.84;
+  --c-text: #162311;
+  --c-muted: #566350;
+  --c-border: rgba(22, 35, 17, 0.12);
+  --radius-card: 22px;
+  --wp-blur: 0px;
+  --wp-dim: 0.04;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    color: var(--c-text);
+    background-color: var(--c-bg);
+    overflow-x: hidden;
+    scroll-behavior: smooth;
+  }
+
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+#wallpaper-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  transition: background 0.35s ease, filter 0.35s ease;
+  background-color: var(--c-bg);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  filter: blur(var(--wp-blur));
+  transform: scale(1.03);
+}
+
+#wallpaper-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-color: rgba(22, 35, 17, var(--wp-dim));
+  transition: background-color 0.3s ease;
+}
+
+.glass-card {
+  background-color: rgba(var(--c-surface), var(--c-surface-alpha));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-card);
+  box-shadow: 0 10px 30px -16px rgba(22, 35, 17, 0.18);
+  transition: transform 0.18s ease, box-shadow 0.2s ease, background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.glass-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px -14px rgba(22, 35, 17, 0.24);
+}
+
+.theme-surface-solid {
+  background-color: rgba(var(--c-surface), 0.96);
+  border: 1px solid var(--c-border);
+}
+
+.btn-primary {
+  background-color: var(--c-primary);
+  color: var(--c-primary-ink);
+  transition: filter 0.15s ease, transform 0.12s ease;
+}
+.btn-primary:hover {
+  filter: brightness(0.95);
+}
+.btn-primary:active {
+  transform: scale(0.97);
+}
+
+.btn-secondary {
+  background-color: var(--c-secondary);
+  color: var(--c-secondary-ink);
+  transition: filter 0.15s ease, transform 0.12s ease;
+}
+.btn-secondary:hover {
+  filter: brightness(0.95);
+}
+.btn-secondary:active {
+  transform: scale(0.97);
+}
+
+.btn-accent {
+  background-color: var(--c-accent);
+  color: var(--c-accent-ink);
+  transition: filter 0.15s ease, transform 0.12s ease;
+}
+.btn-accent:hover {
+  filter: brightness(0.92);
+}
+.btn-accent:active {
+  transform: scale(0.97);
+}
+
+.theme-border {
+  border-color: var(--c-border);
+}
+
+.theme-muted {
+  color: var(--c-muted);
+}
+
+.nav-item-active {
+  background-color: var(--c-primary);
+  color: var(--c-primary-ink);
+  box-shadow: 0 8px 20px -10px rgba(22, 35, 17, 0.25);
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-in {
+  animation: fadeSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 130, 110, 0.35);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 130, 110, 0.55);
+}
