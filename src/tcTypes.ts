@@ -57,6 +57,8 @@ export interface TcSiteSettings {
   adminPin: string;
   showQuickStats: boolean;
   heroSlides?: TcHeroSlide[];
+  dashboardOrder?: string[];
+  dashboardSubOrders?: Record<string, string[]>;
 }
 
 export interface TcThemeSettings {
@@ -199,6 +201,7 @@ export interface TcCommitteeRole {
   id: string;
   title: string;
   person: string;
+  whatsapp?: string;
 }
 
 export interface TcCommitteeProgram {

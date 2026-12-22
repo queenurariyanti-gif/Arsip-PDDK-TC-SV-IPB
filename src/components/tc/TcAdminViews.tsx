@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Briefcase,
   Calendar as CalendarIcon,
   CheckSquare,
@@ -8,7 +11,9 @@ import {
   ExternalLink,
   FileText,
   FolderOpen,
+  GripVertical,
   Link2,
+  MessageCircle,
   Pencil,
   Plus,
   RefreshCw,
@@ -18,12 +23,14 @@ import {
   Trash2,
 } from 'lucide-react';
 import { findMatchingProker, formatTimelineLabel } from '../../lib/tcSyncProker';
-import { downloadCSV, ROMAN_MONTHS, safeUrl, uid } from '../../tcData';
+import { downloadCSV, ROMAN_MONTHS, safeUrl, toWhatsAppUrl, uid } from '../../tcData';
 import type {
   TcArchiveItem,
   TcArchivePeriod,
   TcArchiveState,
   TcCommitteePeriod,
+  TcCommitteeProgram,
+  TcCommitteeRole,
   TcCustomCardsData,
   TcCustomEmbedData,
   TcCustomNotesData,
@@ -37,6 +44,7 @@ import type {
   TcToast,
 } from '../../tcTypes';
 import { ProkerDocsDriveModal, ProkerImageLightbox } from './TcProkerExtras';
+import { moveArrayItem } from './TcSortable';
 import { copyToClipboard, TcConfirmDialog, TcModal } from './TcUi';
 
 type ToastFn = (msg: string, type?: TcToast['type']) => void;
@@ -581,6 +589,11 @@ export function PanitiaView({
   onAddPeriod,
   onAddRole,
   onAssignRole,
+  onUpdateRole,
+  onDeleteRole,
+  onReorderRoles,
+  onReorderPrograms,
+  onDeleteProgram,
   onUpdateProgramTimeline,
   onSyncAll,
   onNavigate,
@@ -588,8 +601,18 @@ export function PanitiaView({
   state: TcArchiveState;
   isAdmin: boolean;
   onAddPeriod: (period: TcCommitteePeriod) => void;
-  onAddRole: (periodId: string, programId: string, roleTitle: string) => void;
+  onAddRole: (periodId: string, programId: string, roleTitle: string, whatsapp?: string, person?: string) => void;
   onAssignRole: (periodId: string, programId: string, roleId: string, person: string) => void;
+  onUpdateRole?: (
+    periodId: string,
+    programId: string,
+    roleId: string,
+    patch: { title?: string; person?: string; whatsapp?: string }
+  ) => void;
+  onDeleteRole?: (periodId: string, programId: string, roleId: string) => void;
+  onReorderRoles?: (periodId: string, programId: string, nextRoles: TcCommitteeRole[]) => void;
+  onReorderPrograms?: (periodId: string, nextPrograms: TcCommitteeProgram[]) => void;
+  onDeleteProgram?: (periodId: string, programId: string) => void;
   onUpdateProgramTimeline?: (
     periodId: string,
     programId: string,
@@ -598,6 +621,10 @@ export function PanitiaView({
   onSyncAll?: () => void;
   onNavigate?: (menuId: string) => void;
 }) {
+  const [arrangeMode, setArrangeMode] = useState(false);
+  const [dragProg, setDragProg] = useState<{ periodId: string; progId: string } | null>(null);
+  const [dragRole, setDragRole] = useState<{ periodId: string; progId: string; roleId: string } | null>(null);
+
   const [periodModal, setPeriodModal] = useState(false);
   const [periodLabel, setPeriodLabel] = useState('');
   const [progName, setProgName] = useState('');
@@ -605,6 +632,28 @@ export function PanitiaView({
 
   const [roleModal, setRoleModal] = useState<{ periodId: string; programId: string } | null>(null);
   const [roleTitle, setRoleTitle] = useState('');
+  const [rolePerson, setRolePerson] = useState('');
+  const [roleWa, setRoleWa] = useState('');
+
+  const [editRoleModal, setEditRoleModal] = useState<{
+    periodId: string;
+    programId: string;
+    role: TcCommitteeRole;
+  } | null>(null);
+  const [editRoleTitle, setEditRoleTitle] = useState('');
+  const [editRolePerson, setEditRolePerson] = useState('');
+  const [editRoleWa, setEditRoleWa] = useState('');
+
+  const [deletingRole, setDeletingRole] = useState<{
+    periodId: string;
+    programId: string;
+    role: TcCommitteeRole;
+  } | null>(null);
+
+  const [deletingProg, setDeletingProg] = useState<{
+    periodId: string;
+    program: TcCommitteeProgram;
+  } | null>(null);
 
   const [timelineModal, setTimelineModal] = useState<{
     periodId: string;
@@ -615,6 +664,13 @@ export function PanitiaView({
     quarter: string;
     prokerId: string;
   } | null>(null);
+
+  const openEditRole = (periodId: string, programId: string, role: TcCommitteeRole) => {
+    setEditRoleModal({ periodId, programId, role });
+    setEditRoleTitle(role.title);
+    setEditRolePerson(role.person || '');
+    setEditRoleWa(role.whatsapp || '');
+  };
 
   return (
     <div className="space-y-5 animate-in">
@@ -628,6 +684,16 @@ export function PanitiaView({
         </div>
         {isAdmin && (
           <div className="flex flex-wrap items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={() => setArrangeMode((v) => !v)}
+              className={`px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer ${
+                arrangeMode ? 'btn-primary' : 'border theme-border hover:bg-black/5'
+              }`}
+            >
+              <ArrowUpDown className="w-3.5 h-3.5" />
+              {arrangeMode ? 'Selesai Geser' : 'Atur Urutan'}
+            </button>
             {onSyncAll && (
               <button
                 type="button"
@@ -653,13 +719,22 @@ export function PanitiaView({
         )}
       </div>
 
+      {arrangeMode && (
+        <div className="glass-card px-4 py-2.5 text-xs flex items-center gap-2 border-l-4 border-l-[var(--c-secondary)]">
+          <GripVertical className="w-4 h-4 text-[var(--c-secondary)] shrink-0" />
+          <span>
+            Mode atur urutan aktif: <strong>tarik &amp; lepas (drag)</strong> kotak proker atau posisi panitia, atau gunakan tombol panah <strong>↑ ↓</strong> untuk menggeser posisinya.
+          </span>
+        </div>
+      )}
+
       {state.committees.map((period) => (
         <section key={period.id} className="space-y-3">
           <h3 className="text-xs font-extrabold uppercase tracking-widest theme-muted px-1">
             {period.periodLabel}
           </h3>
           <div className="grid md:grid-cols-2 gap-4">
-            {period.programs.map((prog) => {
+            {period.programs.map((prog, progIdx) => {
               const linkedProker = findMatchingProker(state.prokers, {
                 prokerId: prog.prokerId,
                 name: prog.name,
@@ -673,13 +748,75 @@ export function PanitiaView({
                 '';
               const displayQuarter = prog.quarter || linkedProker?.quarter || '';
 
+              const isDraggingThisProg =
+                dragProg?.periodId === period.id && dragProg?.progId === prog.id;
+
               return (
-                <div key={prog.id} className="glass-card p-5 space-y-3">
+                <div
+                  key={prog.id}
+                  draggable={isAdmin && Boolean(onReorderPrograms)}
+                  onDragStart={(e) => {
+                    if (dragRole) return;
+                    setDragProg({ periodId: period.id, progId: prog.id });
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e) => {
+                    if (dragProg && dragProg.periodId === period.id) {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                    }
+                  }}
+                  onDrop={(e) => {
+                    if (!dragProg || dragProg.periodId !== period.id || dragProg.progId === prog.id) return;
+                    e.preventDefault();
+                    const fromIdx = period.programs.findIndex((x) => x.id === dragProg.progId);
+                    if (fromIdx >= 0 && onReorderPrograms) {
+                      onReorderPrograms(period.id, moveArrayItem(period.programs, fromIdx, progIdx));
+                    }
+                    setDragProg(null);
+                  }}
+                  onDragEnd={() => setDragProg(null)}
+                  className={`glass-card p-5 space-y-3 transition ${
+                    arrangeMode ? 'border-2 border-dashed border-[var(--c-secondary)]/45' : ''
+                  } ${isDraggingThisProg ? 'opacity-50 scale-[0.98]' : ''}`}
+                >
+                  {isAdmin && arrangeMode && onReorderPrograms && (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[var(--c-secondary)]/12 text-[11px] font-bold">
+                      <span className="inline-flex items-center gap-1 text-[var(--c-secondary)] cursor-grab active:cursor-grabbing">
+                        <GripVertical className="w-3.5 h-3.5" /> Geser Kotak Proker
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={progIdx <= 0}
+                          onClick={() =>
+                            onReorderPrograms(period.id, moveArrayItem(period.programs, progIdx, progIdx - 1))
+                          }
+                          className="p-1 rounded-lg bg-white/80 hover:bg-white border theme-border disabled:opacity-35 cursor-pointer"
+                          title="Geser ke atas/kiri"
+                        >
+                          <ArrowUp className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={progIdx >= period.programs.length - 1}
+                          onClick={() =>
+                            onReorderPrograms(period.id, moveArrayItem(period.programs, progIdx, progIdx + 1))
+                          }
+                          className="p-1 rounded-lg bg-white/80 hover:bg-white border theme-border disabled:opacity-35 cursor-pointer"
+                          title="Geser ke bawah/kanan"
+                        >
+                          <ArrowDown className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <h4 className="font-extrabold text-sm">{prog.name}</h4>
+                          <h4 className="font-extrabold text-sm break-words">{prog.name}</h4>
                           {linkedProker && (
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 inline-flex items-center gap-1">
                               <Link2 className="w-2.5 h-2.5" /> Tersinkron
@@ -695,7 +832,7 @@ export function PanitiaView({
                         </div>
                       </div>
                       {isAdmin && (
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
                           {onUpdateProgramTimeline && (
                             <button
                               type="button"
@@ -720,12 +857,24 @@ export function PanitiaView({
                             type="button"
                             onClick={() => {
                               setRoleTitle('');
+                              setRolePerson('');
+                              setRoleWa('');
                               setRoleModal({ periodId: period.id, programId: prog.id });
                             }}
                             className="text-[11px] font-bold px-2.5 py-1 rounded-lg border theme-border hover:bg-black/5 cursor-pointer"
                           >
                             + Jabatan
                           </button>
+                          {onDeleteProgram && (
+                            <button
+                              type="button"
+                              onClick={() => setDeletingProg({ periodId: period.id, program: prog })}
+                              className="p-1.5 rounded-lg border theme-border text-[#BA0001] hover:bg-[#BA0001]/10 cursor-pointer"
+                              title="Hapus kartu kepanitiaan proker ini"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -751,32 +900,180 @@ export function PanitiaView({
                   </div>
 
                   <div className="space-y-2">
-                    {prog.roles.map((r) => (
-                      <div
-                        key={r.id}
-                        className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border theme-border bg-black/[0.02] text-xs"
-                      >
-                        <span className="font-semibold theme-muted">{r.title}</span>
-                        {isAdmin ? (
-                          <select
-                            value={r.person}
-                            onChange={(e) => onAssignRole(period.id, prog.id, r.id, e.target.value)}
-                            className="px-2.5 py-1 rounded-lg border theme-border bg-transparent text-xs font-semibold max-w-[200px] cursor-pointer"
+                    {prog.roles.length === 0 ? (
+                      <p className="text-[11px] theme-muted italic px-1 py-2">
+                        Belum ada posisi panitia. Klik <strong>+ Jabatan</strong> untuk menambahkan.
+                      </p>
+                    ) : (
+                      prog.roles.map((r, roleIdx) => {
+                        const waUrl = toWhatsAppUrl(r.whatsapp);
+                        const isDraggingThisRole =
+                          dragRole?.periodId === period.id &&
+                          dragRole?.progId === prog.id &&
+                          dragRole?.roleId === r.id;
+
+                        return (
+                          <div
+                            key={r.id}
+                            draggable={isAdmin && Boolean(onReorderRoles)}
+                            onDragStart={(e) => {
+                              e.stopPropagation();
+                              setDragRole({ periodId: period.id, progId: prog.id, roleId: r.id });
+                              e.dataTransfer.effectAllowed = 'move';
+                            }}
+                            onDragOver={(e) => {
+                              if (
+                                dragRole &&
+                                dragRole.periodId === period.id &&
+                                dragRole.progId === prog.id
+                              ) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                e.dataTransfer.dropEffect = 'move';
+                              }
+                            }}
+                            onDrop={(e) => {
+                              if (
+                                !dragRole ||
+                                dragRole.periodId !== period.id ||
+                                dragRole.progId !== prog.id ||
+                                dragRole.roleId === r.id
+                              ) {
+                                return;
+                              }
+                              e.preventDefault();
+                              e.stopPropagation();
+                              const fromIdx = prog.roles.findIndex((x) => x.id === dragRole.roleId);
+                              if (fromIdx >= 0 && onReorderRoles) {
+                                onReorderRoles(
+                                  period.id,
+                                  prog.id,
+                                  moveArrayItem(prog.roles, fromIdx, roleIdx)
+                                );
+                              }
+                              setDragRole(null);
+                            }}
+                            onDragEnd={() => setDragRole(null)}
+                            className={`flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border theme-border bg-black/[0.02] text-xs transition ${
+                              isDraggingThisRole ? 'opacity-50' : ''
+                            }`}
                           >
-                            <option value="">— Belum Ditunjuk —</option>
-                            {state.members.map((m) => (
-                              <option key={m.id} value={m.name}>
-                                {m.name}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span className={`font-bold ${r.person ? '' : 'theme-muted italic'}`}>
-                            {r.person || 'Belum ditunjuk'}
-                          </span>
-                        )}
-                      </div>
-                    ))}
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              {isAdmin && onReorderRoles && (
+                                <GripVertical
+                                  className="w-3.5 h-3.5 theme-muted opacity-55 hover:opacity-100 shrink-0 cursor-grab active:cursor-grabbing"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <span className="font-semibold theme-muted block break-words">
+                                  {r.title}
+                                </span>
+                                {waUrl && (
+                                  <a
+                                    href={waUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 text-[10px] font-bold transition"
+                                    title={`Chat WhatsApp ${r.person || r.title}`}
+                                  >
+                                    <MessageCircle className="w-2.5 h-2.5" />
+                                    WA{r.whatsapp && !r.whatsapp.includes('http') ? `: ${r.whatsapp}` : ''}
+                                    <ExternalLink className="w-2.5 h-2.5" />
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                              {isAdmin ? (
+                                <select
+                                  value={r.person}
+                                  onChange={(e) =>
+                                    onAssignRole(period.id, prog.id, r.id, e.target.value)
+                                  }
+                                  className="px-2.5 py-1 rounded-lg border theme-border bg-transparent text-xs font-semibold max-w-[170px] cursor-pointer"
+                                >
+                                  <option value="">— Belum Ditunjuk —</option>
+                                  {r.person &&
+                                    !state.members.some((m) => m.name === r.person) && (
+                                      <option value={r.person}>{r.person}</option>
+                                    )}
+                                  {state.members.map((m) => (
+                                    <option key={m.id} value={m.name}>
+                                      {m.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <span className={`font-bold ${r.person ? '' : 'theme-muted italic'}`}>
+                                  {r.person || 'Belum ditunjuk'}
+                                </span>
+                              )}
+
+                              {isAdmin && arrangeMode && onReorderRoles && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={roleIdx <= 0}
+                                    onClick={() =>
+                                      onReorderRoles(
+                                        period.id,
+                                        prog.id,
+                                        moveArrayItem(prog.roles, roleIdx, roleIdx - 1)
+                                      )
+                                    }
+                                    className="p-1 rounded-lg border theme-border hover:bg-black/5 disabled:opacity-35 cursor-pointer"
+                                    title="Geser posisi ke atas"
+                                  >
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={roleIdx >= prog.roles.length - 1}
+                                    onClick={() =>
+                                      onReorderRoles(
+                                        period.id,
+                                        prog.id,
+                                        moveArrayItem(prog.roles, roleIdx, roleIdx + 1)
+                                      )
+                                    }
+                                    className="p-1 rounded-lg border theme-border hover:bg-black/5 disabled:opacity-35 cursor-pointer"
+                                    title="Geser posisi ke bawah"
+                                  >
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                </>
+                              )}
+
+                              {isAdmin && onUpdateRole && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditRole(period.id, prog.id, r)}
+                                  className="p-1.5 rounded-lg border theme-border hover:bg-black/5 cursor-pointer"
+                                  title="Edit posisi, nama & nomor WhatsApp"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                </button>
+                              )}
+
+                              {isAdmin && onDeleteRole && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDeletingRole({ periodId: period.id, programId: prog.id, role: r })
+                                  }
+                                  className="p-1.5 rounded-lg border theme-border text-[#BA0001] hover:bg-[#BA0001]/10 cursor-pointer"
+                                  title="Hapus posisi / peran ini"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
               );
@@ -785,6 +1082,7 @@ export function PanitiaView({
         </section>
       ))}
 
+      {/* Add Period / Proker Modal */}
       <TcModal
         open={periodModal}
         title="Tambah Periode & Proker"
@@ -875,35 +1173,223 @@ export function PanitiaView({
         </div>
       </TcModal>
 
+      {/* Add Role Modal */}
       <TcModal
         open={!!roleModal}
         title="Tambah Jabatan Panitia"
         onClose={() => setRoleModal(null)}
         maxWidth="max-w-sm"
         footer={
-          <button
-            type="button"
-            onClick={() => {
-              if (!roleModal || !roleTitle.trim()) return;
-              onAddRole(roleModal.periodId, roleModal.programId, roleTitle.trim());
-              setRoleModal(null);
-            }}
-            className="px-4 py-2 rounded-xl btn-primary text-xs font-bold cursor-pointer"
-          >
-            Tambahkan
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => setRoleModal(null)}
+              className="px-4 py-2 rounded-xl border theme-border text-xs font-semibold hover:bg-black/5 cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!roleModal || !roleTitle.trim()) return;
+                onAddRole(
+                  roleModal.periodId,
+                  roleModal.programId,
+                  roleTitle.trim(),
+                  roleWa.trim(),
+                  rolePerson.trim()
+                );
+                setRoleModal(null);
+              }}
+              className="px-4 py-2 rounded-xl btn-primary text-xs font-bold cursor-pointer"
+            >
+              Tambahkan
+            </button>
+          </>
         }
       >
-        <label className="block space-y-1 text-xs">
-          <span className="font-semibold">Nama Jabatan</span>
-          <input
-            value={roleTitle}
-            onChange={(e) => setRoleTitle(e.target.value)}
-            placeholder="Contoh: PJ Acara"
-            className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
-          />
-        </label>
+        <div className="space-y-3 text-xs">
+          <label className="block space-y-1">
+            <span className="font-semibold">Nama Jabatan / Posisi *</span>
+            <input
+              value={roleTitle}
+              onChange={(e) => setRoleTitle(e.target.value)}
+              placeholder="Contoh: PJ Acara"
+              className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="font-semibold">Nama Panitia (opsional)</span>
+            <input
+              list="panitia-members-list"
+              value={rolePerson}
+              onChange={(e) => setRolePerson(e.target.value)}
+              placeholder="Pilih pengurus atau ketik nama..."
+              className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="font-semibold flex items-center gap-1">
+              <MessageCircle className="w-3.5 h-3.5 text-emerald-700" /> Nomor / Link WhatsApp (opsional)
+            </span>
+            <input
+              value={roleWa}
+              onChange={(e) => setRoleWa(e.target.value)}
+              placeholder="081234567890 atau https://wa.me/62..."
+              className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+            />
+            {toWhatsAppUrl(roleWa) && (
+              <p className="text-[10px] text-emerald-700 font-semibold break-all">
+                Link WA aktif: {toWhatsAppUrl(roleWa)}
+              </p>
+            )}
+          </label>
+          <datalist id="panitia-members-list">
+            {state.members.map((m) => (
+              <option key={m.id} value={m.name} />
+            ))}
+          </datalist>
+        </div>
       </TcModal>
+
+      {/* Edit Role Modal (edit title, person, WhatsApp, or delete) */}
+      <TcModal
+        open={!!editRoleModal}
+        title="Edit Posisi / Peran Panitia"
+        onClose={() => setEditRoleModal(null)}
+        maxWidth="max-w-sm"
+        footer={
+          <div className="flex items-center justify-between gap-2 w-full">
+            {onDeleteRole && editRoleModal ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = editRoleModal;
+                  setEditRoleModal(null);
+                  setDeletingRole(target);
+                }}
+                className="px-3 py-2 rounded-xl border border-[#BA0001]/35 text-[#BA0001] hover:bg-[#BA0001]/10 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Hapus Posisi
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setEditRoleModal(null)}
+                className="px-3.5 py-2 rounded-xl border theme-border text-xs font-semibold hover:bg-black/5 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!editRoleModal || !editRoleTitle.trim() || !onUpdateRole) return;
+                  onUpdateRole(
+                    editRoleModal.periodId,
+                    editRoleModal.programId,
+                    editRoleModal.role.id,
+                    {
+                      title: editRoleTitle.trim(),
+                      person: editRolePerson.trim(),
+                      whatsapp: editRoleWa.trim(),
+                    }
+                  );
+                  setEditRoleModal(null);
+                }}
+                className="px-4 py-2 rounded-xl btn-primary text-xs font-bold cursor-pointer"
+              >
+                Simpan
+              </button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <label className="block space-y-1">
+            <span className="font-semibold">Nama Posisi / Jabatan *</span>
+            <input
+              value={editRoleTitle}
+              onChange={(e) => setEditRoleTitle(e.target.value)}
+              placeholder="Contoh: Sekretaris / PJ Acara"
+              className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="font-semibold">Nama Panitia</span>
+            <input
+              list="panitia-members-list"
+              value={editRolePerson}
+              onChange={(e) => setEditRolePerson(e.target.value)}
+              placeholder="Pilih pengurus atau ketik nama..."
+              className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="font-semibold flex items-center gap-1">
+              <MessageCircle className="w-3.5 h-3.5 text-emerald-700" /> Nomor / Link WhatsApp
+            </span>
+            <input
+              value={editRoleWa}
+              onChange={(e) => setEditRoleWa(e.target.value)}
+              placeholder="Contoh: 081234567890 atau https://wa.me/62..."
+              className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+            />
+            {editRoleWa.trim() && (
+              toWhatsAppUrl(editRoleWa) ? (
+                <a
+                  href={toWhatsAppUrl(editRoleWa)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[10px] text-emerald-700 font-bold hover:underline break-all"
+                >
+                  <MessageCircle className="w-3 h-3 shrink-0" />
+                  Tes Link WA: {toWhatsAppUrl(editRoleWa)}
+                  <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                </a>
+              ) : (
+                <p className="text-[10px] text-[#BA0001]">
+                  Format nomor WhatsApp belum valid (gunakan minimal 8 digit angka atau tautan wa.me).
+                </p>
+              )
+            )}
+          </label>
+        </div>
+      </TcModal>
+
+      <TcConfirmDialog
+        open={Boolean(deletingRole)}
+        title="Hapus Posisi Panitia?"
+        message={`Hapus posisi "${deletingRole?.role.title || ''}"${
+          deletingRole?.role.person ? ` (${deletingRole.role.person})` : ''
+        } dari daftar kepanitiaan?`}
+        confirmLabel="Hapus Posisi"
+        danger
+        onCancel={() => setDeletingRole(null)}
+        onConfirm={() => {
+          if (deletingRole && onDeleteRole) {
+            onDeleteRole(deletingRole.periodId, deletingRole.programId, deletingRole.role.id);
+          }
+          setDeletingRole(null);
+        }}
+      />
+
+      <TcConfirmDialog
+        open={Boolean(deletingProg)}
+        title="Hapus Kepanitiaan Proker?"
+        message={`Hapus kotak struktur kepanitiaan "${deletingProg?.program.name || ''}" beserta seluruh posisinya?`}
+        confirmLabel="Hapus"
+        danger
+        onCancel={() => setDeletingProg(null)}
+        onConfirm={() => {
+          if (deletingProg && onDeleteProgram) {
+            onDeleteProgram(deletingProg.periodId, deletingProg.program.id);
+          }
+          setDeletingProg(null);
+        }}
+      />
 
       {/* Edit Timeline & Proker Link Modal */}
       <TcModal

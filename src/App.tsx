@@ -23,7 +23,10 @@ import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   clearCalendarAccessToken,
   getCalendarAccessToken,
+  refreshVerifiedUser,
+  resendVerificationEmail,
   signInWithGooglePopup,
+  translateFirebaseAuthError,
 } from './lib/firebase';
 import {
   applyCloudSections,
@@ -215,6 +218,7 @@ export default function App() {
 
   // Firebase Auth & Firestore real-time sync state
   const [fbUser, setFbUser] = useState<User | null>(null);
+  const [isEmailVerified, setIsEmailVerified] = useState<boolean>(false);
   const [calendarToken, setCalendarToken] = useState<string | null>(() => getCalendarAccessToken());
   const [syncState, setSyncState] = useState<CloudSyncState>('signed-out');
   const [cloudDocCount, setCloudDocCount] = useState<number>(0);
@@ -236,13 +240,16 @@ export default function App() {
 
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const isBootstrappedAdmin =
+    isEmailVerified &&
     (fbUser?.email || '').toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
 
   // Granular per-section edit permission:
-  // - When signed into Google: strictly governed by Firestore role & allowedSections.
-  // - When signed out: PIN Mode Admin enables local editing.
+  // - When signed into Firebase with a verified email: strictly governed by Firestore role & allowedSections.
+  // - When signed out: Kode Admin (PIN) enables local editing.
   const isFullCloudAdmin =
-    Boolean(fbUser) && (isBootstrappedAdmin || Boolean(myAllowedSections?.includes('*')));
+    Boolean(fbUser) &&
+    isEmailVerified &&
+    (isBootstrappedAdmin || Boolean(myAllowedSections?.includes('*')));
   const isFullAdmin = fbUser ? isFullCloudAdmin : isAdmin;
   authPermRef.current = { isFullCloudAdmin, myAllowedSections };
 
@@ -279,6 +286,7 @@ export default function App() {
       setFbUser(user);
       autoSeededRef.current = false;
       if (!user) {
+        setIsEmailVerified(false);
         clearCalendarAccessToken();
         setCalendarToken(null);
         cloudReadyRef.current = false;
@@ -293,6 +301,14 @@ export default function App() {
         setMyAllowedSections(null);
         setCloudDocCount(0);
         setSyncState('signed-out');
+        return;
+      }
+      const verified = Boolean(user.emailVerified);
+      setIsEmailVerified(verified);
+      if (!verified) {
+        cloudReadyRef.current = false;
+        setMyAllowedSections(null);
+        setSyncState('unverified');
         return;
       }
       setSyncState('connecting');
@@ -317,11 +333,34 @@ export default function App() {
     return unsub;
   }, []);
 
-  // Subscribe to real-time Firestore workspaceDocs when signed in
+  // Load permissions immediately if user becomes verified via refresh button
   const fbUid = fbUser?.uid || '';
+  useEffect(() => {
+    if (!fbUser || !isEmailVerified) return;
+    const email = (fbUser.email || '').toLowerCase();
+    if (email === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
+      setMyAllowedSections(['*']);
+    } else if (myAllowedSections === null) {
+      getMyAccessRecord(email)
+        .then((rec) => {
+          if (!rec.found) {
+            setMyAllowedSections([]);
+            setSyncState('permission-denied');
+          } else {
+            setMyAllowedSections(rec.allowedSections);
+          }
+        })
+        .catch(() => {
+          setMyAllowedSections([]);
+        });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fbUid, isEmailVerified]);
+
+  // Subscribe to real-time Firestore workspaceDocs when signed in & verified
   const canAutoSeed = isBootstrappedAdmin || Boolean(myAllowedSections?.includes('*'));
   useEffect(() => {
-    if (!fbUid) return;
+    if (!fbUid || !isEmailVerified) return;
     setSyncState('connecting');
     const unsub = subscribeWorkspaceSections(
       (docsMap, versions, count) => {
@@ -414,11 +453,11 @@ export default function App() {
     return () => {
       unsub();
     };
-  }, [fbUid, canAutoSeed]);
+  }, [fbUid, isEmailVerified, canAutoSeed]);
 
   // Automatic real-time push to Firestore (550ms debounce, only changed & permitted sections)
   useEffect(() => {
-    if (!fbUid || !cloudReadyRef.current) return;
+    if (!fbUid || !isEmailVerified || !cloudReadyRef.current) return;
     let newlyDirty = false;
     for (const key of WORKSPACE_SECTION_KEYS) {
       if (!canUserEditSection(isFullCloudAdmin, myAllowedSections, key)) continue;
@@ -701,6 +740,16 @@ export default function App() {
               setSiteModalOpen(true);
             }}
             onOpenSlideManager={() => setSlideManagerOpen(true)}
+            onSaveDashboardLayout={(order, subOrders) => {
+              setState((prev) => ({
+                ...prev,
+                site: {
+                  ...prev.site,
+                  dashboardOrder: order,
+                  dashboardSubOrders: subOrders,
+                },
+              }));
+            }}
             onToast={toast}
           />
         );
@@ -1014,7 +1063,79 @@ export default function App() {
               setState((prev) => ({ ...prev, committees: [...prev.committees, period] }));
               toast('Periode kepanitiaan ditambahkan.', 'success');
             }}
-            onAddRole={(periodId, programId, roleTitle) => {
+            onAddRole={(periodId, programId, roleTitle, whatsapp, person) => {
+              const newRoleId = uid('r');
+              setState((prev) => {
+                const next = {
+                  ...prev,
+                  committees: prev.committees.map((p) =>
+                    p.id !== periodId
+                      ? p
+                      : {
+                          ...p,
+                          programs: p.programs.map((pr) =>
+                            pr.id !== programId
+                              ? pr
+                              : {
+                                  ...pr,
+                                  roles: [
+                                    ...pr.roles,
+                                    {
+                                      id: newRoleId,
+                                      title: roleTitle,
+                                      person: person || '',
+                                      whatsapp: whatsapp || '',
+                                    },
+                                  ],
+                                }
+                          ),
+                        }
+                  ),
+                };
+                return person ? syncFromCommitteeRoleAssign(next, periodId, programId, newRoleId, person) : next;
+              });
+              toast('Posisi panitia ditambahkan.', 'success');
+            }}
+            onAssignRole={(periodId, programId, roleId, person) => {
+              setState((prev) => syncFromCommitteeRoleAssign(prev, periodId, programId, roleId, person));
+            }}
+            onUpdateRole={(periodId, programId, roleId, patch) => {
+              setState((prev) => {
+                let next = {
+                  ...prev,
+                  committees: prev.committees.map((p) =>
+                    p.id !== periodId
+                      ? p
+                      : {
+                          ...p,
+                          programs: p.programs.map((pr) =>
+                            pr.id !== programId
+                              ? pr
+                              : {
+                                  ...pr,
+                                  roles: pr.roles.map((r) =>
+                                    r.id !== roleId
+                                      ? r
+                                      : {
+                                          ...r,
+                                          ...(patch.title !== undefined ? { title: patch.title } : {}),
+                                          ...(patch.whatsapp !== undefined ? { whatsapp: patch.whatsapp } : {}),
+                                          ...(patch.person !== undefined ? { person: patch.person } : {}),
+                                        }
+                                  ),
+                                }
+                          ),
+                        }
+                  ),
+                };
+                if (patch.person !== undefined) {
+                  next = syncFromCommitteeRoleAssign(next, periodId, programId, roleId, patch.person);
+                }
+                return next;
+              });
+              toast('Data posisi & kontak panitia diperbarui.', 'success');
+            }}
+            onDeleteRole={(periodId, programId, roleId) => {
               setState((prev) => ({
                 ...prev,
                 committees: prev.committees.map((p) =>
@@ -1025,14 +1146,46 @@ export default function App() {
                         programs: p.programs.map((pr) =>
                           pr.id !== programId
                             ? pr
-                            : { ...pr, roles: [...pr.roles, { id: uid('r'), title: roleTitle, person: '' }] }
+                            : { ...pr, roles: pr.roles.filter((r) => r.id !== roleId) }
+                        ),
+                      }
+                ),
+              }));
+              toast('Posisi panitia dihapus.', 'success');
+            }}
+            onReorderRoles={(periodId, programId, nextRoles) => {
+              setState((prev) => ({
+                ...prev,
+                committees: prev.committees.map((p) =>
+                  p.id !== periodId
+                    ? p
+                    : {
+                        ...p,
+                        programs: p.programs.map((pr) =>
+                          pr.id !== programId ? pr : { ...pr, roles: nextRoles }
                         ),
                       }
                 ),
               }));
             }}
-            onAssignRole={(periodId, programId, roleId, person) => {
-              setState((prev) => syncFromCommitteeRoleAssign(prev, periodId, programId, roleId, person));
+            onReorderPrograms={(periodId, nextPrograms) => {
+              setState((prev) => ({
+                ...prev,
+                committees: prev.committees.map((p) =>
+                  p.id !== periodId ? p : { ...p, programs: nextPrograms }
+                ),
+              }));
+            }}
+            onDeleteProgram={(periodId, programId) => {
+              setState((prev) => ({
+                ...prev,
+                committees: prev.committees.map((p) =>
+                  p.id !== periodId
+                    ? p
+                    : { ...p, programs: p.programs.filter((pr) => pr.id !== programId) }
+                ),
+              }));
+              toast('Kotak kepanitiaan dihapus.', 'success');
             }}
             onUpdateProgramTimeline={(periodId, programId, patch) => {
               setState((prev) => syncFromCommitteeTimelineEdit(prev, periodId, programId, patch));
@@ -1351,7 +1504,7 @@ export default function App() {
                     ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700'
                     : syncState === 'syncing' || syncState === 'connecting'
                     ? 'border-[var(--c-secondary)]/40 bg-[var(--c-secondary)]/12 text-[var(--c-secondary)]'
-                    : syncState === 'empty-cloud'
+                    : syncState === 'empty-cloud' || syncState === 'unverified'
                     ? 'border-amber-500/40 bg-amber-500/12 text-amber-800'
                     : 'theme-border hover:bg-black/5'
                 }`}
@@ -1371,7 +1524,9 @@ export default function App() {
                     ? 'Menyimpan...'
                     : syncState === 'empty-cloud'
                     ? 'Menyiapkan...'
-                    : 'Cloud'}
+                    : syncState === 'unverified'
+                    ? 'Verifikasi'
+                    : 'Akun / Cloud'}
                 </span>
               </button>
               <button
@@ -1402,7 +1557,7 @@ export default function App() {
                     className="px-3 py-2 rounded-xl border theme-border hover:bg-black/5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Lock className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Mode PIN</span>
+                    <span className="hidden sm:inline">Masuk Admin</span>
                   </button>
                 )
               )}
@@ -1503,6 +1658,19 @@ export default function App() {
                 Detail Akun
               </button>
             </div>
+          ) : fbUser && !isEmailVerified ? (
+            <div className="glass-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs border-l-4 border-l-amber-500 animate-in">
+              <p className="truncate sm:whitespace-normal">
+                <strong className="font-bold">Verifikasi email diperlukan</strong> untuk menghubungkan akun <strong>{fbUser.email}</strong> ke database Firestore.
+              </p>
+              <button
+                type="button"
+                onClick={() => setCloudModalOpen(true)}
+                className="px-3 py-1 rounded-lg btn-secondary text-[11px] font-bold shrink-0 cursor-pointer"
+              >
+                Cek Verifikasi
+              </button>
+            </div>
           ) : null}
 
           {/* Main View */}
@@ -1548,6 +1716,32 @@ export default function App() {
           setIsAdmin(true);
           setAdminLoginOpen(false);
           toast('Mode Admin aktif! Sekarang Anda dapat mengedit seluruh data.', 'success');
+        }}
+        onEmailAuthSuccess={(user, mode) => {
+          setAdminLoginOpen(false);
+          if (!user.emailVerified) {
+            setCloudModalOpen(true);
+            toast(
+              mode === 'register'
+                ? 'Akun berhasil dibuat! Cek emailmu untuk verifikasi.'
+                : 'Email belum terverifikasi. Cek kotak masuk / Spam.',
+              'info'
+            );
+          } else {
+            toast('Berhasil masuk! Menghubungkan ke database Firestore...', 'success');
+          }
+        }}
+        onGoogleSignIn={async () => {
+          try {
+            const { accessToken } = await signInWithGooglePopup();
+            setCalendarToken(accessToken);
+            toast('Berhasil masuk dengan Google!', 'success');
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : '';
+            if (!msg.includes('popup-closed-by-user')) {
+              toast(translateFirebaseAuthError(err), 'error');
+            }
+          }
         }}
       />
 
@@ -1704,15 +1898,52 @@ export default function App() {
           } catch (err) {
             const msg = err instanceof Error ? err.message : '';
             if (!msg.includes('popup-closed-by-user')) {
-              toast('Gagal masuk dengan Google. Coba lagi.', 'error');
+              toast(translateFirebaseAuthError(err), 'error');
             }
           }
         }}
+        onEmailAuthSuccess={(user, mode) => {
+          if (!user.emailVerified) {
+            toast(
+              mode === 'register'
+                ? 'Akun berhasil didaftarkan! Cek emailmu untuk verifikasi sebelum sinkronisasi aktif.'
+                : 'Email belum diverifikasi. Periksa kotak masuk atau folder Spam.',
+              'info'
+            );
+          } else {
+            toast('Berhasil masuk dengan Email & Password!', 'success');
+          }
+        }}
+        onResendVerification={async () => {
+          if (!auth.currentUser) return;
+          try {
+            await resendVerificationEmail(auth.currentUser);
+            toast('Email verifikasi baru sudah dikirim! Periksa inbox atau Spam.', 'success');
+          } catch (err) {
+            toast(translateFirebaseAuthError(err), 'error');
+          }
+        }}
+        onRefreshVerification={async () => {
+          if (!auth.currentUser) return;
+          try {
+            const verified = await refreshVerifiedUser(auth.currentUser);
+            setFbUser(auth.currentUser);
+            setIsEmailVerified(verified);
+            if (verified) {
+              toast('Email terverifikasi! Menghubungkan ke Firestore...', 'success');
+            } else {
+              toast('Email belum terdeteksi terverifikasi. Klik tautan di emailmu dulu.', 'info');
+            }
+          } catch (err) {
+            toast(translateFirebaseAuthError(err), 'error');
+          }
+        }}
+        onOpenAdminPin={() => setAdminLoginOpen(true)}
         onSignOut={async () => {
           clearCalendarAccessToken();
           setCalendarToken(null);
           await signOut(auth);
-          toast('Keluar dari sinkronisasi Cloud.', 'info');
+          toast('Keluar dari akun & sinkronisasi Cloud.', 'info');
         }}
         onUploadAll={async () => {
           if (!fbUser) return;

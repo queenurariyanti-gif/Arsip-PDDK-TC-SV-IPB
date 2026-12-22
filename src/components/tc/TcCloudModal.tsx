@@ -5,10 +5,13 @@ import {
   Cloud,
   CloudOff,
   DownloadCloud,
+  KeyRound,
   Loader2,
   LogIn,
   LogOut,
+  MailCheck,
   Pencil,
+  RefreshCw,
   ShieldCheck,
   Trash2,
   UploadCloud,
@@ -24,6 +27,7 @@ import {
   type AuthorizedEmailEntry,
 } from '../../lib/tcCloudSync';
 import type { TcToast } from '../../tcTypes';
+import { TcEmailAuthForm } from './TcEmailAuthForm';
 import { TcModal } from './TcUi';
 
 export type CloudSyncState =
@@ -32,6 +36,7 @@ export type CloudSyncState =
   | 'synced'
   | 'syncing'
   | 'empty-cloud'
+  | 'unverified'
   | 'permission-denied'
   | 'error';
 
@@ -150,6 +155,10 @@ export function TcCloudModal({
   myAllowedSections,
   onClose,
   onSignIn,
+  onEmailAuthSuccess,
+  onResendVerification,
+  onRefreshVerification,
+  onOpenAdminPin,
   onSignOut,
   onUploadAll,
   onPullNow,
@@ -164,6 +173,10 @@ export function TcCloudModal({
   myAllowedSections: string[] | null;
   onClose: () => void;
   onSignIn: () => Promise<void>;
+  onEmailAuthSuccess?: (user: User, mode: 'login' | 'register') => void;
+  onResendVerification?: () => Promise<void>;
+  onRefreshVerification?: () => Promise<void>;
+  onOpenAdminPin?: () => void;
   onSignOut: () => Promise<void>;
   onUploadAll: () => Promise<void>;
   onPullNow: () => Promise<void>;
@@ -292,6 +305,12 @@ export function TcCloudModal({
             ? 'Sedang mengunggah data awal secara otomatis ke Firebase Firestore.'
             : 'Database masih kosong. Hubungi Admin Utama untuk membuka sinkronisasi awal.',
         };
+      case 'unverified':
+        return {
+          icon: <MailCheck className="w-5 h-5 text-amber-600 shrink-0" />,
+          title: 'Verifikasi Email Diperlukan',
+          desc: `Kami sudah mengirim tautan verifikasi ke ${user?.email || 'emailmu'}. Klik tautan tersebut lalu tekan "Saya Sudah Verifikasi" agar sinkronisasi Firestore aktif.`,
+        };
       case 'permission-denied':
         return {
           icon: <CloudOff className="w-5 h-5 text-[#BA0001] shrink-0" />,
@@ -308,7 +327,7 @@ export function TcCloudModal({
         return {
           icon: <CloudOff className="w-5 h-5 theme-muted shrink-0" />,
           title: 'Belum Terhubung ke Database',
-          desc: 'Masuk dengan akun Google pengurus agar perubahan langsung tersinkronisasi otomatis ke Firestore dan izin akses menu aktif.',
+          desc: 'Masuk dengan Email & Password atau akun Google agar perubahan langsung tersinkronisasi otomatis ke database Firestore yang sama.',
         };
     }
   };
@@ -353,7 +372,20 @@ export function TcCloudModal({
 
       {/* Auth Section */}
       {!user ? (
-        <div className="space-y-3">
+        <div className="space-y-4">
+          <TcEmailAuthForm
+            onBusyChange={setBusy}
+            onSuccess={(u, mode) => {
+              onEmailAuthSuccess?.(u, mode);
+            }}
+          />
+
+          <div className="relative flex items-center gap-3 text-[11px] theme-muted">
+            <div className="flex-1 h-px bg-[var(--c-border)]" />
+            <span>atau</span>
+            <div className="flex-1 h-px bg-[var(--c-border)]" />
+          </div>
+
           <button
             type="button"
             disabled={busy}
@@ -365,12 +397,26 @@ export function TcCloudModal({
                 setBusy(false);
               }
             }}
-            className="w-full py-3 rounded-2xl btn-secondary text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            className="w-full py-2.5 rounded-xl btn-secondary text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
           >
             <LogIn className="w-4 h-4" /> Masuk dengan Google
           </button>
-          <p className="text-[11px] theme-muted text-center">
-            Begitu masuk, semua perubahan langsung tersimpan otomatis ke database sesuai izin menu akunmu.
+
+          {onOpenAdminPin && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenAdminPin();
+              }}
+              className="w-full py-2 rounded-xl border theme-border hover:bg-black/5 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5" /> Masuk Menggunakan Kode Admin (PIN)
+            </button>
+          )}
+
+          <p className="text-[11px] theme-muted text-center leading-relaxed">
+            Baik login Email &amp; Password maupun Google terhubung ke database Firestore yang sama dan mengikuti izin menu akunmu.
           </p>
         </div>
       ) : (
@@ -379,7 +425,7 @@ export function TcCloudModal({
           <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl border theme-border">
             <div className="min-w-0 space-y-0.5">
               <p className="font-bold text-xs flex items-center gap-1.5 flex-wrap">
-                {user.displayName || 'Akun Google'}
+                {user.displayName || 'Akun Pengurus'}
                 {isBootstrappedAdmin && (
                   <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full btn-primary">
                     <ShieldCheck className="w-3 h-3" /> Admin Utama
@@ -388,7 +434,9 @@ export function TcCloudModal({
               </p>
               <p className="text-[11px] theme-muted truncate">{user.email}</p>
               <p className="text-[11px] font-semibold text-[var(--c-secondary)]">
-                Izin akun ini: {myAccessLabel}
+                {syncState === 'unverified'
+                  ? 'Status: Menunggu verifikasi email'
+                  : `Izin akun ini: ${myAccessLabel}`}
               </p>
             </div>
             <button
@@ -399,6 +447,51 @@ export function TcCloudModal({
               <LogOut className="w-3.5 h-3.5" /> Keluar
             </button>
           </div>
+
+          {syncState === 'unverified' && (
+            <div className="p-4 rounded-2xl border border-amber-500/35 bg-amber-500/10 space-y-3 text-xs">
+              <p className="leading-relaxed">
+                Demi keamanan database bersama, akun Email &amp; Password perlu memverifikasi alamat email terlebih dahulu sebelum membaca atau menyimpan data Firestore. Periksa kotak masuk atau folder <strong>Spam</strong> di <strong>{user.email}</strong>.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {onRefreshVerification && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        await onRefreshVerification();
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl btn-primary font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
+                    Saya Sudah Verifikasi
+                  </button>
+                )}
+                {onResendVerification && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        await onResendVerification();
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-xl border theme-border bg-white/60 hover:bg-white/90 font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <MailCheck className="w-3.5 h-3.5" /> Kirim Ulang Email
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Admin Utama: Manage Per-Menu Access */}
           {isBootstrappedAdmin && (
@@ -555,7 +648,7 @@ export function TcCloudModal({
           )}
 
           {/* Subtle Optional Advanced Recovery */}
-          {syncState !== 'permission-denied' && (
+          {syncState !== 'permission-denied' && syncState !== 'unverified' && (
             <details className="pt-2 border-t theme-border text-xs">
               <summary className="cursor-pointer font-semibold theme-muted hover:opacity-100 select-none">
                 Opsi Pemulihan Manual (tidak perlu dipakai saat sinkronisasi normal)

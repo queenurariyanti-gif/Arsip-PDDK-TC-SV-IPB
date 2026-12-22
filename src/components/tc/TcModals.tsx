@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
+import type { User } from 'firebase/auth';
 import {
   AlertCircle,
   ArrowDown,
@@ -8,8 +9,11 @@ import {
   EyeOff,
   HardDrive,
   Image as ImageIcon,
+  KeyRound,
   Loader2,
   Lock,
+  LogIn,
+  Mail,
   Pencil,
   Plus,
   RotateCcw,
@@ -32,6 +36,7 @@ import type {
   TcSiteSettings,
   TcToast,
 } from '../../tcTypes';
+import { TcEmailAuthForm } from './TcEmailAuthForm';
 import { TC_ICON_OPTIONS, TcIcon } from './TcIcons';
 import { TcModal } from './TcUi';
 
@@ -40,19 +45,31 @@ export function AdminLoginModal({
   correctPin,
   onClose,
   onSuccess,
+  onEmailAuthSuccess,
+  onGoogleSignIn,
 }: {
   open: boolean;
   correctPin: string;
   onClose: () => void;
   onSuccess: () => void;
+  onEmailAuthSuccess?: (user: User, mode: 'login' | 'register') => void;
+  onGoogleSignIn?: () => Promise<void>;
 }) {
+  const [tab, setTab] = useState<'email' | 'pin'>('email');
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
+  const [busyGoogle, setBusyGoogle] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const resetAndClose = () => {
+    setPin('');
+    setError('');
+    onClose();
+  };
+
+  const handleSubmitPin = (e: React.FormEvent) => {
     e.preventDefault();
     if (!pin.trim() || pin.trim() !== correctPin) {
-      setError('PIN Admin tidak sesuai. Gunakan PIN yang aktif.');
+      setError('Kode/PIN Admin tidak sesuai. Gunakan kode yang aktif.');
       return;
     }
     setPin('');
@@ -63,60 +80,133 @@ export function AdminLoginModal({
   return (
     <TcModal
       open={open}
-      title="Masuk Mode Admin"
-      onClose={() => {
-        setPin('');
-        setError('');
-        onClose();
-      }}
-      maxWidth="max-w-sm"
+      title="Masuk Admin & Pengurus"
+      onClose={resetAndClose}
+      maxWidth="max-w-md"
       footer={
-        <>
+        tab === 'pin' ? (
+          <>
+            <button
+              type="button"
+              onClick={resetAndClose}
+              className="px-4 py-2 rounded-xl border theme-border text-xs font-semibold hover:bg-black/5 cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="admin-login-form"
+              className="px-5 py-2 rounded-xl btn-primary text-xs font-bold cursor-pointer"
+            >
+              Aktifkan Admin
+            </button>
+          </>
+        ) : (
           <button
             type="button"
-            onClick={() => {
-              setPin('');
-              setError('');
-              onClose();
-            }}
+            onClick={resetAndClose}
             className="px-4 py-2 rounded-xl border theme-border text-xs font-semibold hover:bg-black/5 cursor-pointer"
           >
-            Batal
+            Tutup
           </button>
-          <button
-            type="submit"
-            form="admin-login-form"
-            className="px-5 py-2 rounded-xl btn-primary text-xs font-bold cursor-pointer"
-          >
-            Aktifkan Admin
-          </button>
-        </>
+        )
       }
     >
-      <form id="admin-login-form" onSubmit={handleSubmit} className="space-y-3">
-        <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[var(--c-secondary)]/12 border theme-border">
-          <Lock className="w-4 h-4 text-[var(--c-secondary)] shrink-0 mt-0.5" />
-          <p className="text-xs leading-relaxed">
-            Mode Admin membuka izin tambah, ubah, dan hapus data, identitas website, serta menu dinamis. PIN bawaan adalah{' '}
-            <span className="font-mono font-bold px-1.5 py-0.5 rounded bg-black/10">2026</span> (dapat diganti di menu Identitas Web).
+      {/* Method Tabs */}
+      <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-black/[0.05] text-xs mb-1">
+        <button
+          type="button"
+          onClick={() => {
+            setTab('email');
+            setError('');
+          }}
+          className={`py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            tab === 'email'
+              ? 'theme-surface-solid shadow-xs'
+              : 'theme-muted hover:text-[var(--c-text)]'
+          }`}
+        >
+          <Mail className="w-3.5 h-3.5" /> Email &amp; Password
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTab('pin');
+            setError('');
+          }}
+          className={`py-2 px-3 rounded-xl font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            tab === 'pin'
+              ? 'theme-surface-solid shadow-xs'
+              : 'theme-muted hover:text-[var(--c-text)]'
+          }`}
+        >
+          <KeyRound className="w-3.5 h-3.5" /> Kode Admin
+        </button>
+      </div>
+
+      {tab === 'email' ? (
+        <div className="space-y-3.5">
+          <p className="text-[11px] theme-muted leading-relaxed">
+            Masuk atau daftar akun dengan Firebase Auth untuk terhubung langsung ke database Firestore yang sama.
           </p>
-        </div>
-        <label className="block space-y-1.5">
-          <span className="text-xs font-semibold">Masukkan PIN Admin</span>
-          <input
-            type="password"
-            autoFocus
-            value={pin}
-            onChange={(e) => {
-              setPin(e.target.value);
-              setError('');
+          <TcEmailAuthForm
+            compact
+            onSuccess={(user, mode) => {
+              onEmailAuthSuccess?.(user, mode);
             }}
-            placeholder="••••"
-            className="w-full px-4 py-2.5 rounded-xl border theme-border bg-transparent font-mono tracking-widest text-center text-base focus:outline-none focus:ring-2 focus:ring-[var(--c-secondary)]/50"
           />
-        </label>
-        {error && <p className="text-xs font-semibold text-[#BA0001]">{error}</p>}
-      </form>
+          {onGoogleSignIn && (
+            <>
+              <div className="relative flex items-center gap-3 text-[11px] theme-muted">
+                <div className="flex-1 h-px bg-[var(--c-border)]" />
+                <span>atau</span>
+                <div className="flex-1 h-px bg-[var(--c-border)]" />
+              </div>
+              <button
+                type="button"
+                disabled={busyGoogle}
+                onClick={async () => {
+                  setBusyGoogle(true);
+                  try {
+                    await onGoogleSignIn();
+                    onClose();
+                  } finally {
+                    setBusyGoogle(false);
+                  }
+                }}
+                className="w-full py-2.5 rounded-xl btn-secondary text-xs font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                <LogIn className="w-4 h-4" /> Masuk dengan Google
+              </button>
+            </>
+          )}
+        </div>
+      ) : (
+        <form id="admin-login-form" onSubmit={handleSubmitPin} className="space-y-3">
+          <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[var(--c-secondary)]/12 border theme-border">
+            <Lock className="w-4 h-4 text-[var(--c-secondary)] shrink-0 mt-0.5" />
+            <p className="text-xs leading-relaxed">
+              Kode Admin (PIN) membuka mode edit lokal untuk tambah, ubah, dan hapus data, identitas website, serta menu dinamis. Kode bawaan adalah{' '}
+              <span className="font-mono font-bold px-1.5 py-0.5 rounded bg-black/10">2026</span> (dapat diganti di menu Identitas Web).
+            </p>
+          </div>
+          <label className="block space-y-1.5">
+            <span className="text-xs font-semibold">Masukkan Kode Admin</span>
+            <input
+              type="password"
+              autoFocus
+              value={pin}
+              onChange={(e) => {
+                setPin(e.target.value);
+                setError('');
+              }}
+              placeholder="••••"
+              className="w-full px-4 py-2.5 rounded-xl border theme-border bg-transparent font-mono tracking-widest text-center text-base focus:outline-none focus:ring-2 focus:ring-[var(--c-secondary)]/50"
+            />
+          </label>
+          {error && <p className="text-xs font-semibold text-[#BA0001]">{error}</p>}
+        </form>
+      )}
     </TcModal>
   );
 }

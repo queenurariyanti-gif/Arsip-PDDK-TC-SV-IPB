@@ -94,6 +94,27 @@ export function safeUrl(url: string): string {
   return `https://${trimmed}`;
 }
 
+export function toWhatsAppUrl(input?: string): string {
+  const trimmed = (input || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\/(wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)\//i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^(wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)\//i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  let digits = trimmed.replace(/[^\d+]/g, '');
+  if (digits.startsWith('+')) digits = digits.slice(1);
+  if (digits.startsWith('0')) {
+    digits = `62${digits.slice(1)}`;
+  } else if (digits.startsWith('8') && digits.length >= 8 && digits.length <= 14) {
+    digits = `62${digits}`;
+  }
+  digits = digits.replace(/\D/g, '');
+  if (digits.length < 8 || digits.length > 16) return '';
+  return `https://wa.me/${digits}`;
+}
+
 export function hexToRgbTuple(hex: string): string {
   const clean = (hex || '#ffffff').replace('#', '');
   const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean.padEnd(6, 'f');

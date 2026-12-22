@@ -150,6 +150,7 @@ export function TcHeroSlideshow({
   const current = safeSlides[activeIndex] || safeSlides[0];
   const goPrev = () => setActiveIndex((prev) => (prev - 1 + safeSlides.length) % safeSlides.length);
   const goNext = () => setActiveIndex((prev) => (prev + 1) % safeSlides.length);
+  const touchStartX = useRef<number | null>(null);
 
   const isInternalLink = (link: string) => Boolean(link && !/^https?:\/\//i.test(link) && !link.includes('.'));
 
@@ -162,14 +163,14 @@ export function TcHeroSlideshow({
       {/* Top Floating Controls */}
       <div className="absolute top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
         <div className="flex items-center gap-1.5 pointer-events-auto">
-          <span className="px-2.5 py-1 rounded-full bg-black/50 text-white text-[11px] font-bold backdrop-blur-xs tabular-nums">
+          <span className="px-2.5 py-1 rounded-full bg-black/55 text-white text-[11px] font-bold backdrop-blur-xs tabular-nums">
             {activeIndex + 1} / {safeSlides.length}
           </span>
           {safeSlides.length > 1 && (
             <button
               type="button"
               onClick={() => setPaused((p) => !p)}
-              className="p-1.5 rounded-full bg-black/50 hover:bg-black/70 text-white backdrop-blur-xs cursor-pointer transition"
+              className="p-1.5 rounded-full bg-black/55 hover:bg-black/75 text-white backdrop-blur-xs cursor-pointer transition"
               title={paused ? 'Putar slide otomatis' : 'Jeda slide otomatis'}
               aria-label={paused ? 'Putar slide' : 'Jeda slide'}
             >
@@ -181,15 +182,30 @@ export function TcHeroSlideshow({
           <button
             type="button"
             onClick={onOpenManager}
-            className="pointer-events-auto px-3 py-1.5 rounded-full bg-black/55 hover:bg-black/75 text-white text-[11px] font-bold backdrop-blur-xs flex items-center gap-1.5 cursor-pointer transition"
+            className="pointer-events-auto px-3 py-1.5 rounded-full bg-black/60 hover:bg-black/80 text-white text-[11px] font-bold backdrop-blur-xs flex items-center gap-1.5 cursor-pointer transition"
           >
             <Pencil className="w-3 h-3" /> Kelola Slide
           </button>
         )}
       </div>
 
-      {/* Main Slide Stage */}
-      <div className="relative h-56 sm:h-72 lg:h-80 w-full bg-black/[0.06] overflow-hidden">
+      {/* Main Slide Image Stage (clean, unobstructed image with touch swipe) */}
+      <div
+        className="relative h-56 sm:h-72 lg:h-80 w-full bg-black/[0.06] overflow-hidden"
+        onTouchStart={(e) => {
+          touchStartX.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          if (touchStartX.current === null || safeSlides.length <= 1) return;
+          const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+          const delta = endX - touchStartX.current;
+          touchStartX.current = null;
+          if (Math.abs(delta) > 45) {
+            if (delta < 0) goNext();
+            else goPrev();
+          }
+        }}
+      >
         {safeSlides.map((slide, idx) => {
           const isActive = idx === activeIndex;
           const src = safeImageSrc(slide.url);
@@ -236,53 +252,13 @@ export function TcHeroSlideshow({
           );
         })}
 
-        {/* Caption & Action Overlay */}
-        {(current.title || current.subtitle || current.link) && (
-          <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/80 via-black/40 to-transparent pt-14 pb-4 px-5 sm:px-6 flex flex-wrap items-end justify-between gap-3 pointer-events-none">
-            <div className="text-white min-w-0 max-w-2xl">
-              {current.title && (
-                <h3 className="text-base sm:text-xl font-extrabold leading-snug drop-shadow-xs">
-                  {current.title}
-                </h3>
-              )}
-              {current.subtitle && (
-                <p className="text-xs sm:text-sm text-white/85 line-clamp-2 mt-0.5 drop-shadow-xs">
-                  {current.subtitle}
-                </p>
-              )}
-            </div>
-            {current.link && (
-              <div className="pointer-events-auto">
-                {isInternalLink(current.link) && onNavigate ? (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate(current.link || 'dashboard')}
-                    className="px-3.5 py-2 rounded-xl bg-white text-[#162311] text-xs font-bold hover:bg-white/90 transition flex items-center gap-1.5 cursor-pointer"
-                  >
-                    Lihat Detail <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                ) : (
-                  <a
-                    href={safeUrl(current.link)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-3.5 py-2 rounded-xl bg-white text-[#162311] text-xs font-bold hover:bg-white/90 transition flex items-center gap-1.5"
-                  >
-                    Buka Tautan <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
         {/* Prev / Next Arrows */}
         {safeSlides.length > 1 && (
           <>
             <button
               type="button"
               onClick={goPrev}
-              className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/45 hover:bg-black/70 text-white backdrop-blur-xs flex items-center justify-center cursor-pointer transition sm:opacity-0 sm:group-hover:opacity-100"
+              className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 text-white backdrop-blur-xs flex items-center justify-center cursor-pointer transition sm:opacity-0 sm:group-hover:opacity-100"
               aria-label="Slide sebelumnya"
             >
               <ChevronLeft className="w-5 h-5" />
@@ -290,7 +266,7 @@ export function TcHeroSlideshow({
             <button
               type="button"
               onClick={goNext}
-              className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/45 hover:bg-black/70 text-white backdrop-blur-xs flex items-center justify-center cursor-pointer transition sm:opacity-0 sm:group-hover:opacity-100"
+              className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/50 hover:bg-black/75 text-white backdrop-blur-xs flex items-center justify-center cursor-pointer transition sm:opacity-0 sm:group-hover:opacity-100"
               aria-label="Slide berikutnya"
             >
               <ChevronRight className="w-5 h-5" />
@@ -298,6 +274,46 @@ export function TcHeroSlideshow({
           </>
         )}
       </div>
+
+      {/* Dedicated Full-Visibility Caption Panel (never truncated or clipped) */}
+      {(current.title || current.subtitle || current.link) && (
+        <div className="px-5 py-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-black/[0.02] border-t theme-border">
+          <div className="min-w-0 flex-1 space-y-1">
+            {current.title && (
+              <h3 className="text-base sm:text-lg font-extrabold leading-snug break-words whitespace-normal">
+                {current.title}
+              </h3>
+            )}
+            {current.subtitle && (
+              <p className="text-xs sm:text-sm theme-muted leading-relaxed break-words whitespace-pre-wrap">
+                {current.subtitle}
+              </p>
+            )}
+          </div>
+          {current.link && (
+            <div className="shrink-0">
+              {isInternalLink(current.link) && onNavigate ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate(current.link || 'dashboard')}
+                  className="px-4 py-2 rounded-xl btn-primary text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  Lihat Detail <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <a
+                  href={safeUrl(current.link)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 rounded-xl btn-primary text-xs font-bold transition inline-flex items-center gap-1.5"
+                >
+                  Buka Tautan <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Dot Indicators */}
       {safeSlides.length > 1 && (
