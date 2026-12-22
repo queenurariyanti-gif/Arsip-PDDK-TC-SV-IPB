@@ -85,7 +85,6 @@ import { copyToClipboard, TcConfirmDialog, TcModal } from './TcUi';
 
 type ToastFn = (msg: string, type?: TcToast['type']) => void;
 
-const DASHBOARD_LAYOUT_STORAGE_KEY = 'tc_dashboard_layout_v1';
 const DEFAULT_SECTION_ORDER = ['hero', 'slideshow', 'stats', 'progress', 'spotlight', 'shortcuts', 'lower'];
 const DEFAULT_SUB_ORDERS: Record<string, string[]> = {
   hero: ['welcome', 'birthday'],
@@ -106,18 +105,6 @@ const SECTION_LABELS: Record<string, string> = {
   lower: 'Panduan & Sorotan Kalender',
 };
 
-function loadLocalDashboardLayout(): { order?: string[]; subOrders?: Record<string, string[]> } | null {
-  try {
-    const raw = window.localStorage.getItem(DASHBOARD_LAYOUT_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') return parsed;
-  } catch {
-    // ignore storage errors
-  }
-  return null;
-}
-
 export function DashboardView({
   state,
   isAdmin,
@@ -135,38 +122,21 @@ export function DashboardView({
   onSaveDashboardLayout?: (order: string[], subOrders: Record<string, string[]>) => void;
   onToast: ToastFn;
 }) {
-  const [arrangeMode, setArrangeMode] = useState(false);
-  const [localLayout, setLocalLayout] = useState<{
-    order?: string[];
-    subOrders?: Record<string, string[]>;
-  } | null>(() => loadLocalDashboardLayout());
+  const [arrangeModeRaw, setArrangeModeRaw] = useState(false);
+  const canArrange = isAdmin && Boolean(onSaveDashboardLayout);
+  const arrangeMode = canArrange && arrangeModeRaw;
 
-  const sectionOrder = useMemo(() => {
-    const saved = !isAdmin && localLayout?.order?.length
-      ? localLayout.order
-      : state.site.dashboardOrder;
-    return reconcileOrder(DEFAULT_SECTION_ORDER, saved);
-  }, [isAdmin, localLayout?.order, state.site.dashboardOrder]);
+  const sectionOrder = useMemo(
+    () => reconcileOrder(DEFAULT_SECTION_ORDER, state.site.dashboardOrder),
+    [state.site.dashboardOrder]
+  );
 
-  const getSubOrder = (group: keyof typeof DEFAULT_SUB_ORDERS) => {
-    const saved = !isAdmin && localLayout?.subOrders?.[group]?.length
-      ? localLayout.subOrders[group]
-      : state.site.dashboardSubOrders?.[group];
-    return reconcileOrder(DEFAULT_SUB_ORDERS[group], saved);
-  };
+  const getSubOrder = (group: keyof typeof DEFAULT_SUB_ORDERS) =>
+    reconcileOrder(DEFAULT_SUB_ORDERS[group], state.site.dashboardSubOrders?.[group]);
 
   const commitLayout = (nextOrder: string[], nextSubOrders: Record<string, string[]>) => {
-    if (isAdmin && onSaveDashboardLayout) {
-      onSaveDashboardLayout(nextOrder, nextSubOrders);
-    } else {
-      const payload = { order: nextOrder, subOrders: nextSubOrders };
-      setLocalLayout(payload);
-      try {
-        window.localStorage.setItem(DASHBOARD_LAYOUT_STORAGE_KEY, JSON.stringify(payload));
-      } catch {
-        // ignore storage errors
-      }
-    }
+    if (!canArrange || !onSaveDashboardLayout) return;
+    onSaveDashboardLayout(nextOrder, nextSubOrders);
   };
 
   const currentSubOrdersMap = (): Record<string, string[]> => ({
@@ -179,6 +149,7 @@ export function DashboardView({
   });
 
   const handleReorderSection = (fromId: string, toId: string) => {
+    if (!canArrange) return;
     const fromIdx = sectionOrder.indexOf(fromId);
     const toIdx = sectionOrder.indexOf(toId);
     if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
@@ -186,6 +157,7 @@ export function DashboardView({
   };
 
   const handleMoveSection = (id: string, dir: -1 | 1) => {
+    if (!canArrange) return;
     const idx = sectionOrder.indexOf(id);
     if (idx < 0) return;
     const next = moveArrayItem(sectionOrder, idx, idx + dir);
@@ -193,6 +165,7 @@ export function DashboardView({
   };
 
   const handleReorderSub = (group: keyof typeof DEFAULT_SUB_ORDERS, fromId: string, toId: string) => {
+    if (!canArrange) return;
     const current = getSubOrder(group);
     const fromIdx = current.indexOf(fromId);
     const toIdx = current.indexOf(toId);
@@ -202,6 +175,7 @@ export function DashboardView({
   };
 
   const handleMoveSub = (group: keyof typeof DEFAULT_SUB_ORDERS, id: string, dir: -1 | 1) => {
+    if (!canArrange) return;
     const current = getSubOrder(group);
     const idx = current.indexOf(id);
     if (idx < 0) return;
@@ -210,15 +184,8 @@ export function DashboardView({
   };
 
   const handleResetLayout = () => {
-    setLocalLayout(null);
-    try {
-      window.localStorage.removeItem(DASHBOARD_LAYOUT_STORAGE_KEY);
-    } catch {
-      // ignore storage errors
-    }
-    if (isAdmin && onSaveDashboardLayout) {
-      onSaveDashboardLayout(DEFAULT_SECTION_ORDER, {});
-    }
+    if (!canArrange || !onSaveDashboardLayout) return;
+    onSaveDashboardLayout(DEFAULT_SECTION_ORDER, {});
     onToast('Urutan kotak dashboard dikembalikan ke default.', 'info');
   };
 
@@ -227,13 +194,10 @@ export function DashboardView({
     if (orderChanged) return true;
     const keys = Object.keys(DEFAULT_SUB_ORDERS) as Array<keyof typeof DEFAULT_SUB_ORDERS>;
     return keys.some((k) => {
-      const saved = !isAdmin && localLayout?.subOrders?.[k]?.length
-        ? localLayout.subOrders[k]
-        : state.site.dashboardSubOrders?.[k];
-      const cur = reconcileOrder(DEFAULT_SUB_ORDERS[k], saved);
+      const cur = reconcileOrder(DEFAULT_SUB_ORDERS[k], state.site.dashboardSubOrders?.[k]);
       return cur.some((id, idx) => id !== DEFAULT_SUB_ORDERS[k][idx]);
     });
-  }, [isAdmin, localLayout?.subOrders, sectionOrder, state.site.dashboardSubOrders]);
+  }, [sectionOrder, state.site.dashboardSubOrders]);
 
   const sectionDrag = useDragReorder(handleReorderSection);
   const heroDrag = useDragReorder((a, b) => handleReorderSub('hero', a, b));
@@ -1142,39 +1106,39 @@ export function DashboardView({
         </div>
       )}
 
-      {/* Reorder Controls Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] theme-muted">
-          {arrangeMode
-            ? isAdmin
+      {/* Reorder Controls Toolbar (Admin Only) */}
+      {canArrange && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] theme-muted">
+            {arrangeMode
               ? 'Mode Atur aktif: geser (drag) atau klik panah untuk memindahkan semua kotak (tersimpan ke semua pengunjung).'
-              : 'Mode Atur aktif: geser (drag) atau klik panah untuk memindahkan susunan kotak tampilan Anda.'
-            : ''}
-        </p>
-        <div className="flex flex-wrap items-center gap-2 ml-auto">
-          {(arrangeMode || isCustomLayout) && (
+              : ''}
+          </p>
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            {(arrangeMode || isCustomLayout) && (
+              <button
+                type="button"
+                onClick={handleResetLayout}
+                className="px-3 py-1.5 rounded-xl border theme-border hover:bg-black/5 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Reset Urutan
+              </button>
+            )}
             <button
               type="button"
-              onClick={handleResetLayout}
-              className="px-3 py-1.5 rounded-xl border theme-border hover:bg-black/5 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+              onClick={() => setArrangeModeRaw((v) => !v)}
+              className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition ${
+                arrangeMode
+                  ? 'btn-secondary'
+                  : 'border theme-border bg-white/40 hover:bg-black/5'
+              }`}
             >
-              <RotateCcw className="w-3.5 h-3.5" /> Reset Urutan
+              <ArrowUpDown className="w-3.5 h-3.5" />
+              {arrangeMode ? 'Selesai Atur Urutan' : 'Atur Urutan Kotak'}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setArrangeMode((v) => !v)}
-            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition ${
-              arrangeMode
-                ? 'btn-secondary'
-                : 'border theme-border bg-white/40 hover:bg-black/5'
-            }`}
-          >
-            <ArrowUpDown className="w-3.5 h-3.5" />
-            {arrangeMode ? 'Selesai Atur Urutan' : 'Atur Urutan Kotak'}
-          </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Reorderable Dashboard Sections */}
       <div className="space-y-5">

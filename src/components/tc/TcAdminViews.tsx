@@ -719,7 +719,7 @@ export function PanitiaView({
         )}
       </div>
 
-      {arrangeMode && (
+      {isAdmin && arrangeMode && (
         <div className="glass-card px-4 py-2.5 text-xs flex items-center gap-2 border-l-4 border-l-[var(--c-secondary)]">
           <GripVertical className="w-4 h-4 text-[var(--c-secondary)] shrink-0" />
           <span>
@@ -777,7 +777,7 @@ export function PanitiaView({
                   }}
                   onDragEnd={() => setDragProg(null)}
                   className={`glass-card p-5 space-y-3 transition ${
-                    arrangeMode ? 'border-2 border-dashed border-[var(--c-secondary)]/45' : ''
+                    isAdmin && arrangeMode ? 'border-2 border-dashed border-[var(--c-secondary)]/45' : ''
                   } ${isDraggingThisProg ? 'opacity-50 scale-[0.98]' : ''}`}
                 >
                   {isAdmin && arrangeMode && onReorderPrograms && (
