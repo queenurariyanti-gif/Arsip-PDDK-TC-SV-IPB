@@ -261,10 +261,14 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isPublicWorkspaceSection(key) {
+      return key in ['site', 'theme', 'menus', 'members', 'prokers', 'guides', 'letters', 'archivePeriods', 'attendance', 'committees', 'notulensi', 'calendars', 'jobGuides', 'customPages'];
+    }
+
     function isValidWorkspaceSection(data) {
       return data.keys().hasAll(['sectionKey', 'payloadJson', 'version', 'updatedBy', 'updatedAt'])
         && data.keys().hasOnly(['sectionKey', 'payloadJson', 'version', 'updatedBy', 'updatedAt'])
-        && data.sectionKey in ['site', 'theme', 'menus', 'members', 'prokers', 'guides', 'letters', 'archivePeriods', 'attendance', 'committees', 'notulensi', 'calendars', 'jobGuides', 'customPages']
+        && isPublicWorkspaceSection(data.sectionKey)
         && isStringBounded(data.payloadJson, 2, 250000)
         && (data.version is number && data.version >= 1 && data.version <= 1000000)
         && isStringBounded(data.updatedBy, 1, 128)
@@ -277,10 +281,10 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // --- Real-time TC SV IPB Modular Workspace Sections ---
+    // --- Real-time TC SV IPB Modular Workspace Sections (Public Read-Only, Verified Pengurus Write) ---
     match /workspaceDocs/{sectionId} {
-      allow get: if isValidId(sectionId) && isPengurus();
-      allow list: if isPengurus();
+      allow get: if isValidId(sectionId) && (isPublicWorkspaceSection(sectionId) || isPengurus());
+      allow list: if isPublicWorkspaceSection(resource.data.sectionKey) || isPengurus();
       allow create: if isValidId(sectionId) && isAllowedPengurusSection(sectionId)
         && isValidWorkspaceSection(incoming())
         && sectionId == incoming().sectionKey

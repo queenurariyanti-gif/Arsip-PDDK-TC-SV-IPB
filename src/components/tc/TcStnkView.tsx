@@ -182,7 +182,7 @@ export function StnkView({
                     {MONTH_NAMES[(latestWinner.month || 1) - 1]} {latestWinner.year}
                   </span>
                   {latestWinner.score && (
-                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[var(--c-secondary)]/18 text-[var(--c-secondary)]">
+                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[var(--c-secondary)]/20 text-[var(--c-text)] border border-[var(--c-secondary)]/50">
                       Skor: {latestWinner.score}
                     </span>
                   )}
@@ -400,7 +400,7 @@ export function StnkView({
                     </p>
                     <div className="flex flex-wrap items-center gap-1.5 mt-1">
                       {w.score && (
-                        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--c-secondary)]/18 text-[var(--c-secondary)]">
+                        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--c-secondary)]/20 text-[var(--c-text)] border border-[var(--c-secondary)]/50">
                           Skor: {w.score}
                         </span>
                       )}
@@ -461,7 +461,7 @@ export function StnkView({
       <section className="glass-card p-5 sm:p-6 border-l-4 border-l-[var(--c-secondary)] space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-[var(--c-secondary)]/18 text-[var(--c-secondary)] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-[var(--c-secondary)]/20 text-[var(--c-text)] border border-[var(--c-secondary)]/45 flex items-center justify-center shrink-0">
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             <div className="min-w-0">

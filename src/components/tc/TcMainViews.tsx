@@ -1665,10 +1665,10 @@ export function ProkerView({
 
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[var(--c-primary)]/45">
+                      <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[var(--c-primary)]/45 text-[var(--c-text)] border border-[var(--c-primary)]/60">
                         {p.category}
                       </span>
-                      <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[var(--c-secondary)]/18 text-[var(--c-secondary)]">
+                      <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[var(--c-secondary)]/20 text-[var(--c-text)] border border-[var(--c-secondary)]/50">
                         {p.status}
                       </span>
                       {evalScore > 0 && (
@@ -1788,7 +1788,7 @@ export function ProkerView({
                       <FolderOpen className="w-3.5 h-3.5 text-[var(--c-secondary)]" />
                       Dokumentasi PDDK
                       {(galleryCount > 0 || p.driveFolderUrl) && (
-                        <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-[var(--c-secondary)]/15 text-[var(--c-secondary)]">
+                        <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-[var(--c-secondary)]/20 text-[var(--c-text)] border border-[var(--c-secondary)]/45">
                           {galleryCount > 0 ? galleryCount : 'Drive'}
                         </span>
                       )}
@@ -2942,7 +2942,7 @@ export function BirthdayView({
 
   const statusColor = (status: string) => {
     if (status === 'Selesai') return 'bg-emerald-500/15 text-emerald-700';
-    if (status === 'Terposting') return 'bg-[var(--c-secondary)]/18 text-[var(--c-secondary)]';
+    if (status === 'Terposting') return 'bg-[var(--c-secondary)]/20 text-[var(--c-text)] border border-[var(--c-secondary)]/45';
     if (status === 'Desain') return 'bg-amber-500/18 text-amber-800';
     return 'bg-black/8 theme-muted';
   };
@@ -3506,7 +3506,7 @@ export function KalenderView({
                 className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 p-3.5 rounded-2xl border theme-border bg-black/[0.02]"
               >
                 <div className="min-w-0">
-                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[var(--c-secondary)]/16 text-[var(--c-secondary)] inline-block mb-1">
+                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[var(--c-secondary)]/20 text-[var(--c-text)] border border-[var(--c-secondary)]/45 inline-block mb-1">
                     {ev.category}
                   </span>
                   <p className="font-bold text-xs sm:text-sm">{ev.title}</p>

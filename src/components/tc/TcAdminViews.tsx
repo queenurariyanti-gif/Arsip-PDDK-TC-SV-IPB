@@ -1999,7 +1999,7 @@ export function ArsipView({
                             onClick={() => setDocsTarget({ periodId: period.id, itemId: it.id })}
                             className={`px-2.5 py-1 rounded-lg border font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer ${
                               hasDocs
-                                ? 'border-[var(--c-secondary)]/35 bg-[var(--c-secondary)]/12 text-[var(--c-secondary)] hover:bg-[var(--c-secondary)]/18'
+                                ? 'border-[var(--c-secondary)]/50 bg-[var(--c-secondary)]/18 text-[var(--c-text)] hover:bg-[var(--c-secondary)]/26'
                                 : 'theme-border hover:bg-black/5'
                             }`}
                           >

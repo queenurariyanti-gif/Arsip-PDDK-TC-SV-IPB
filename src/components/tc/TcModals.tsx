@@ -968,7 +968,7 @@ export function SearchModal({
                 className="flex-1 text-left min-w-0 cursor-pointer"
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[var(--c-secondary)]/15 text-[var(--c-secondary)] shrink-0">
+                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[var(--c-secondary)]/20 text-[var(--c-text)] border border-[var(--c-secondary)]/50 shrink-0">
                     {r.category}
                   </span>
                   <span className="font-semibold text-xs truncate">{r.title}</span>

@@ -236,7 +236,7 @@
     },
     "/workspaceDocs/{sectionId}": {
       "schema": { "$ref": "#/entities/WorkspaceSection" },
-      "description": "Real-time modular workspace sections for Arsip Pendidikan & Pengabdian TC SV IPB."
+      "description": "Real-time modular workspace sections for Arsip Pendidikan & Pengabdian TC SV IPB (public read-only for visitors, verified pengurus/admin write)."
     },
     "/members/{memberId}": {
       "schema": { "$ref": "#/entities/Member" },

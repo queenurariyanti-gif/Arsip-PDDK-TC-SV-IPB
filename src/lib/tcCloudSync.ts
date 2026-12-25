@@ -10,6 +10,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
@@ -96,9 +97,13 @@ export function extractSectionPayload(
 ): string {
   let raw: unknown;
   switch (key) {
-    case 'site':
-      raw = { site: state.site };
+    case 'site': {
+      // Never expose the local admin PIN inside the publicly readable workspaceDocs/site doc
+      const { adminPin: _omittedPin, ...publicSite } = state.site;
+      void _omittedPin;
+      raw = { site: publicSite };
       break;
+    }
     case 'theme': {
       // Avoid uploading base64 data URI images to Firestore (keep under 1MB limit).
       const safeCustomUrl =
@@ -193,7 +198,13 @@ export function applyCloudSections(
     attendanceCols?: string[];
   }>('site');
   if (siteBundle) {
-    if (siteBundle.site) next.site = { ...next.site, ...siteBundle.site };
+    if (siteBundle.site) {
+      next.site = {
+        ...next.site,
+        ...siteBundle.site,
+        adminPin: current.site.adminPin,
+      };
+    }
     // Backward compatibility with earlier bundled site doc
     if (siteBundle.letterFormat) next.letterFormat = siteBundle.letterFormat;
     if (typeof siteBundle.prokerFootnote === 'string') next.prokerFootnote = siteBundle.prokerFootnote;
@@ -417,7 +428,11 @@ export function subscribeWorkspaceSections(
   ) => void,
   onError: (err: unknown) => void
 ): () => void {
-  const q = query(collection(db, WORKSPACE_COLLECTION), limit(25));
+  const q = query(
+    collection(db, WORKSPACE_COLLECTION),
+    where('sectionKey', 'in', [...WORKSPACE_SECTION_KEYS]),
+    limit(25)
+  );
   return onSnapshot(
     q,
     (snapshot) => {
@@ -445,7 +460,13 @@ export async function fetchWorkspaceSectionsOnce(): Promise<{
   count: number;
 }> {
   try {
-    const snap = await getDocs(query(collection(db, WORKSPACE_COLLECTION), limit(25)));
+    const snap = await getDocs(
+      query(
+        collection(db, WORKSPACE_COLLECTION),
+        where('sectionKey', 'in', [...WORKSPACE_SECTION_KEYS]),
+        limit(25)
+      )
+    );
     const docsMap: Partial<Record<WorkspaceSectionKey, string>> = {};
     const versions: Partial<Record<WorkspaceSectionKey, number>> = {};
     snap.forEach((docSnap) => {

@@ -126,7 +126,7 @@ export function TcHeroSlideshow({
     return (
       <div className="glass-card p-5 flex flex-wrap items-center justify-between gap-3 border-dashed border-2 theme-border">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-2xl bg-[var(--c-secondary)]/15 text-[var(--c-secondary)] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-2xl bg-[var(--c-secondary)]/20 text-[var(--c-text)] border border-[var(--c-secondary)]/45 flex items-center justify-center shrink-0">
             <ImageIcon className="w-5 h-5" />
           </div>
           <div className="min-w-0">

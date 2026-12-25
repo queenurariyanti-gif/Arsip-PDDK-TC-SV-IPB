@@ -392,14 +392,28 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fbUid, isEmailVerified]);
 
-  // Subscribe to real-time Firestore workspaceDocs when signed in & verified
+  // Subscribe to real-time Firestore workspaceDocs for BOTH public visitors (read-only)
+  // and signed-in verified pengurus/admins (read + write + auto-seed).
   const canAutoSeed = isBootstrappedAdmin || Boolean(myAllowedSections?.includes('*'));
+  const isVerifiedSession = Boolean(fbUid && isEmailVerified);
   useEffect(() => {
-    if (!fbUid || !isEmailVerified) return;
-    setSyncState('connecting');
+    if (isVerifiedSession) {
+      setSyncState('connecting');
+    }
     const unsub = subscribeWorkspaceSections(
       (docsMap, versions, count) => {
         setCloudDocCount(count);
+        if (!isVerifiedSession) {
+          // Public read-only visitor mode: apply all published sections from Firestore directly
+          // without overwriting localStorage-only PIN editing sessions or triggering any writes.
+          if (count > 0 && !isAdmin) {
+            cloudVersionsRef.current = { ...cloudVersionsRef.current, ...versions };
+            lastCloudPayloadsRef.current = { ...lastCloudPayloadsRef.current, ...docsMap };
+            setState((prev) => applyCloudSections(prev, docsMap));
+          }
+          return;
+        }
+
         if (count === 0) {
           cloudVersionsRef.current = versions;
           cloudReadyRef.current = false;
@@ -477,6 +491,10 @@ export default function App() {
         }
       },
       (err) => {
+        if (!isVerifiedSession) {
+          // Keep default/cached view silently for public visitors if offline or rules still deploying
+          return;
+        }
         const msg = err instanceof Error ? err.message : String(err);
         cloudReadyRef.current = false;
         if (msg.toLowerCase().includes('permission')) {
@@ -489,7 +507,7 @@ export default function App() {
     return () => {
       unsub();
     };
-  }, [fbUid, isEmailVerified, canAutoSeed]);
+  }, [fbUid, isEmailVerified, isVerifiedSession, canAutoSeed, isAdmin]);
 
   // Automatic real-time push to Firestore (550ms debounce, only changed & permitted sections)
   useEffect(() => {

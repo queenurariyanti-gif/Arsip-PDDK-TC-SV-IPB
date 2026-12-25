@@ -188,7 +188,7 @@ export function GuideJobView({
       <div className="glass-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[var(--c-secondary)]/18 text-[var(--c-secondary)]">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[var(--c-secondary)]/20 text-[var(--c-text)] border border-[var(--c-secondary)]/50">
               <Sparkles className="w-3 h-3" /> Buku Pegangan Kepanitiaan
             </span>
           </div>
