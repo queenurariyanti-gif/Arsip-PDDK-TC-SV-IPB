@@ -34,6 +34,7 @@ import {
   applyCloudSections,
   canUserEditSection,
   extractSectionPayload,
+  fetchPublicWorkspaceSectionsOnce,
   fetchWorkspaceSectionsOnce,
   getMyAccessRecord,
   saveSectionToCloud,
@@ -392,28 +393,36 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fbUid, isEmailVerified]);
 
-  // Subscribe to real-time Firestore workspaceDocs for BOTH public visitors (read-only)
-  // and signed-in verified pengurus/admins (read + write + auto-seed).
+  // Load published workspaceDocs ONCE for unauthenticated/unverified visitors (read-only).
+  // Uses exact getDoc reads so it always matches Firestore get rules and saves Starter-tier quota.
   const canAutoSeed = isBootstrappedAdmin || Boolean(myAllowedSections?.includes('*'));
   const isVerifiedSession = Boolean(fbUid && isEmailVerified);
   useEffect(() => {
-    if (isVerifiedSession) {
-      setSyncState('connecting');
-    }
+    if (isVerifiedSession || isAdmin) return;
+    let cancelled = false;
+    fetchPublicWorkspaceSectionsOnce()
+      .then(({ docsMap, versions, count }) => {
+        if (cancelled || count === 0) return;
+        setCloudDocCount(count);
+        cloudVersionsRef.current = { ...cloudVersionsRef.current, ...versions };
+        lastCloudPayloadsRef.current = { ...lastCloudPayloadsRef.current, ...docsMap };
+        setState((prev) => applyCloudSections(prev, docsMap));
+      })
+      .catch(() => {
+        // Keep cached/default view silently for public visitors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isVerifiedSession, isAdmin]);
+
+  // Subscribe to real-time Firestore workspaceDocs ONLY when signed in & verified
+  useEffect(() => {
+    if (!isVerifiedSession) return;
+    setSyncState('connecting');
     const unsub = subscribeWorkspaceSections(
       (docsMap, versions, count) => {
         setCloudDocCount(count);
-        if (!isVerifiedSession) {
-          // Public read-only visitor mode: apply all published sections from Firestore directly
-          // without overwriting localStorage-only PIN editing sessions or triggering any writes.
-          if (count > 0 && !isAdmin) {
-            cloudVersionsRef.current = { ...cloudVersionsRef.current, ...versions };
-            lastCloudPayloadsRef.current = { ...lastCloudPayloadsRef.current, ...docsMap };
-            setState((prev) => applyCloudSections(prev, docsMap));
-          }
-          return;
-        }
-
         if (count === 0) {
           cloudVersionsRef.current = versions;
           cloudReadyRef.current = false;
@@ -491,10 +500,6 @@ export default function App() {
         }
       },
       (err) => {
-        if (!isVerifiedSession) {
-          // Keep default/cached view silently for public visitors if offline or rules still deploying
-          return;
-        }
         const msg = err instanceof Error ? err.message : String(err);
         cloudReadyRef.current = false;
         if (msg.toLowerCase().includes('permission')) {
@@ -507,7 +512,7 @@ export default function App() {
     return () => {
       unsub();
     };
-  }, [fbUid, isEmailVerified, isVerifiedSession, canAutoSeed, isAdmin]);
+  }, [fbUid, isVerifiedSession, canAutoSeed]);
 
   // Automatic real-time push to Firestore (550ms debounce, only changed & permitted sections)
   useEffect(() => {

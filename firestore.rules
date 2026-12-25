@@ -281,10 +281,10 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // --- Real-time TC SV IPB Modular Workspace Sections (Public Read-Only, Verified Pengurus Write) ---
+    // --- Real-time TC SV IPB Modular Workspace Sections (Public Get by Section ID, Verified Pengurus List/Write) ---
     match /workspaceDocs/{sectionId} {
       allow get: if isValidId(sectionId) && (isPublicWorkspaceSection(sectionId) || isPengurus());
-      allow list: if isPublicWorkspaceSection(resource.data.sectionKey) || isPengurus();
+      allow list: if isPengurus();
       allow create: if isValidId(sectionId) && isAllowedPengurusSection(sectionId)
         && isValidWorkspaceSection(incoming())
         && sectionId == incoming().sectionKey

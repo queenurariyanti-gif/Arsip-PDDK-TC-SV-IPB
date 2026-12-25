@@ -10,10 +10,10 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-  where,
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { createDefaultJobGuides, createDefaultState } from '../tcData';
 import type { TcArchiveState } from '../tcTypes';
 
@@ -428,11 +428,7 @@ export function subscribeWorkspaceSections(
   ) => void,
   onError: (err: unknown) => void
 ): () => void {
-  const q = query(
-    collection(db, WORKSPACE_COLLECTION),
-    where('sectionKey', 'in', [...WORKSPACE_SECTION_KEYS]),
-    limit(25)
-  );
+  const q = query(collection(db, WORKSPACE_COLLECTION), limit(25));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -454,19 +450,80 @@ export function subscribeWorkspaceSections(
   );
 }
 
+export async function fetchPublicWorkspaceSectionsOnce(): Promise<{
+  docsMap: Partial<Record<WorkspaceSectionKey, string>>;
+  versions: Partial<Record<WorkspaceSectionKey, number>>;
+  count: number;
+}> {
+  const docsMap: Partial<Record<WorkspaceSectionKey, string>> = {};
+  const versions: Partial<Record<WorkspaceSectionKey, number>> = {};
+  let count = 0;
+
+  const results = await Promise.allSettled(
+    WORKSPACE_SECTION_KEYS.map((key) => getDoc(doc(db, WORKSPACE_COLLECTION, key)))
+  );
+
+  results.forEach((res) => {
+    if (res.status !== 'fulfilled' || !res.value.exists()) return;
+    const data = res.value.data() as Partial<WorkspaceSectionDoc>;
+    if (
+      data.sectionKey &&
+      WORKSPACE_SECTION_KEYS.includes(data.sectionKey) &&
+      typeof data.payloadJson === 'string'
+    ) {
+      docsMap[data.sectionKey] = data.payloadJson;
+      versions[data.sectionKey] = typeof data.version === 'number' ? data.version : 1;
+      count += 1;
+    }
+  });
+
+  // Fallback for networks/extensions that block Firestore SDK WebChannel/gRPC
+  if (count === 0) {
+    const base = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents/${WORKSPACE_COLLECTION}/`;
+    const restResults = await Promise.allSettled(
+      WORKSPACE_SECTION_KEYS.map(async (key) => {
+        const resp = await fetch(`${base}${key}`);
+        if (!resp.ok) return null;
+        const json = (await resp.json()) as {
+          fields?: {
+            sectionKey?: { stringValue?: string };
+            payloadJson?: { stringValue?: string };
+            version?: { integerValue?: string };
+          };
+        };
+        return {
+          sectionKey: json.fields?.sectionKey?.stringValue,
+          payloadJson: json.fields?.payloadJson?.stringValue,
+          version: Number(json.fields?.version?.integerValue || '1'),
+        };
+      })
+    );
+    restResults.forEach((res) => {
+      if (res.status !== 'fulfilled' || !res.value) return;
+      const { sectionKey, payloadJson, version } = res.value;
+      if (
+        sectionKey &&
+        WORKSPACE_SECTION_KEYS.includes(sectionKey as WorkspaceSectionKey) &&
+        typeof payloadJson === 'string'
+      ) {
+        const k = sectionKey as WorkspaceSectionKey;
+        docsMap[k] = payloadJson;
+        versions[k] = Number.isFinite(version) && version > 0 ? version : 1;
+        count += 1;
+      }
+    });
+  }
+
+  return { docsMap, versions, count };
+}
+
 export async function fetchWorkspaceSectionsOnce(): Promise<{
   docsMap: Partial<Record<WorkspaceSectionKey, string>>;
   versions: Partial<Record<WorkspaceSectionKey, number>>;
   count: number;
 }> {
   try {
-    const snap = await getDocs(
-      query(
-        collection(db, WORKSPACE_COLLECTION),
-        where('sectionKey', 'in', [...WORKSPACE_SECTION_KEYS]),
-        limit(25)
-      )
-    );
+    const snap = await getDocs(query(collection(db, WORKSPACE_COLLECTION), limit(25)));
     const docsMap: Partial<Record<WorkspaceSectionKey, string>> = {};
     const versions: Partial<Record<WorkspaceSectionKey, number>> = {};
     snap.forEach((docSnap) => {
