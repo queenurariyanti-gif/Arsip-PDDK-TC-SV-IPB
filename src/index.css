@@ -1,35 +1,131 @@
 @import "tailwindcss";
 
 :root {
-  --c-primary: #CBD83B;
-  --c-primary-ink: #162311;
-  --c-secondary: #A88AED;
+  --c-primary: #F5C518;
+  --c-primary-ink: #1C2418;
+  --c-secondary: #5B38B5;
   --c-secondary-ink: #FFFFFF;
-  --c-accent: #BA0001;
+  --c-secondary-deep: #3B2475;
+  --c-green: #1B5130;
+  --c-green-ink: #FFFFFF;
+  --c-nav-bg: #183B26;
+  --c-nav-ink: #FFFFFF;
+  --c-hero-bg: #2E1C59;
+  --c-hero-ink: #FFFFFF;
+  --c-table-head: #3B2475;
+  --c-table-head-ink: #FFFFFF;
+  --c-table-stripe: #F4F2FA;
+  --c-danger: #B91C1C;
+  --c-accent: #B91C1C;
   --c-accent-ink: #FFFFFF;
-  --c-bg: #FFFEEC;
-  --c-surface: 255, 255, 245;
-  --c-surface-alpha: 0.84;
-  --c-text: #162311;
-  --c-muted: #566350;
-  --c-border: rgba(22, 35, 17, 0.12);
-  --radius-card: 22px;
+  --c-bg: #EAECE6;
+  --c-surface: 255, 255, 255;
+  --c-surface-hex: #FFFFFF;
+  --c-surface-alpha: 1;
+  --c-text: #1B2418;
+  --c-muted: #4E584B;
+  --c-border: #D2CEE0;
+  --c-border-strong: #B8B2CC;
+  --radius-card: 14px;
   --wp-blur: 0px;
-  --wp-dim: 0.04;
+  --wp-dim: 0;
 }
 
 @layer base {
   html,
   body {
-    font-family: 'Inter', system-ui, sans-serif;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     color: var(--c-text);
     background-color: var(--c-bg);
     overflow-x: hidden;
     scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2 {
+    text-wrap: balance;
   }
 
   .font-mono {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  /* Solid, readable inputs that follow admin theme */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea {
+    background-color: var(--c-surface-hex);
+    color: var(--c-text);
+    border-color: var(--c-border-strong);
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+    border-color: var(--c-secondary);
+  }
+
+  /* Solid, high-contrast structured tables driven by admin theme variables */
+  table {
+    border-collapse: collapse;
+    background-color: var(--c-surface-hex);
+  }
+
+  table thead {
+    background-color: var(--c-table-head);
+    color: var(--c-table-head-ink);
+    border-bottom: 3px solid var(--c-primary);
+  }
+
+  table thead th {
+    background-color: var(--c-table-head) !important;
+    color: var(--c-table-head-ink) !important;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    border-right: 1px solid color-mix(in srgb, var(--c-table-head-ink) 18%, transparent);
+    border-bottom: 3px solid var(--c-primary);
+  }
+
+  table thead th:last-child {
+    border-right: none;
+  }
+
+  table tbody tr {
+    background-color: var(--c-surface-hex);
+    border-bottom: 1px solid var(--c-border);
+    transition: background-color 0.12s ease;
+  }
+
+  table tbody tr:nth-child(even) {
+    background-color: var(--c-table-stripe);
+  }
+
+  table tbody tr:hover {
+    background-color: color-mix(in srgb, var(--c-secondary) 12%, var(--c-surface-hex));
+  }
+
+  table tbody td {
+    border-right: 1px solid var(--c-border);
+    color: var(--c-text);
+  }
+
+  table tbody td:last-child {
+    border-right: none;
+  }
+
+  table tbody tr:nth-child(odd) td.sticky {
+    background-color: var(--c-surface-hex) !important;
+  }
+
+  table tbody tr:nth-child(even) td.sticky {
+    background-color: var(--c-table-stripe) !important;
+  }
+
+  table tbody tr:hover td.sticky {
+    background-color: color-mix(in srgb, var(--c-secondary) 12%, var(--c-surface-hex)) !important;
   }
 }
 
@@ -42,13 +138,13 @@
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  transition: background 0.35s ease, filter 0.35s ease;
   background-color: var(--c-bg);
   background-position: center;
   background-repeat: no-repeat;
   background-size: cover;
   filter: blur(var(--wp-blur));
-  transform: scale(1.03);
+  transform: scale(1.02);
+  transition: background-color 0.25s ease, filter 0.25s ease;
 }
 
 #wallpaper-overlay {
@@ -56,64 +152,75 @@
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background-color: rgba(22, 35, 17, var(--wp-dim));
-  transition: background-color 0.3s ease;
+  background-color: rgba(15, 20, 15, var(--wp-dim));
+  transition: background-color 0.25s ease;
 }
 
+/* Solid opaque cards by default (--c-surface-alpha: 1), editable via Studio Tema */
 .glass-card {
   background-color: rgba(var(--c-surface), var(--c-surface-alpha));
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--c-border);
+  border: 1.5px solid var(--c-border);
   border-radius: var(--radius-card);
-  box-shadow: 0 10px 30px -16px rgba(22, 35, 17, 0.18);
-  transition: transform 0.18s ease, box-shadow 0.2s ease, background-color 0.25s ease, border-color 0.25s ease;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.06), 0 8px 18px -14px rgba(0, 0, 0, 0.18);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, background-color 0.2s ease;
 }
 
 .glass-card-hover:hover {
   transform: translateY(-2px);
-  box-shadow: 0 16px 36px -14px rgba(22, 35, 17, 0.24);
+  border-color: var(--c-secondary);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--c-secondary) 24%, transparent), 0 12px 24px -14px rgba(0, 0, 0, 0.22);
 }
 
 .theme-surface-solid {
-  background-color: rgba(var(--c-surface), 0.96);
-  border: 1px solid var(--c-border);
+  background-color: var(--c-surface-hex);
+  border: 1.5px solid var(--c-border);
 }
 
+/* Tactile solid primary button (follows --c-primary) */
 .btn-primary {
   background-color: var(--c-primary);
   color: var(--c-primary-ink);
-  transition: filter 0.15s ease, transform 0.12s ease;
+  border: 1px solid color-mix(in srgb, var(--c-primary) 78%, #000000);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--c-primary) 65%, #000000);
+  transition: filter 0.12s ease, transform 0.1s ease, box-shadow 0.1s ease;
 }
 .btn-primary:hover {
-  filter: brightness(0.95);
+  filter: brightness(0.93);
 }
 .btn-primary:active {
-  transform: scale(0.97);
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--c-primary) 65%, #000000);
 }
 
+/* Tactile solid secondary button (follows --c-secondary) */
 .btn-secondary {
   background-color: var(--c-secondary);
   color: var(--c-secondary-ink);
-  transition: filter 0.15s ease, transform 0.12s ease;
+  border: 1px solid color-mix(in srgb, var(--c-secondary) 72%, #000000);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--c-secondary) 55%, #000000);
+  transition: filter 0.12s ease, transform 0.1s ease, box-shadow 0.1s ease;
 }
 .btn-secondary:hover {
-  filter: brightness(0.95);
+  filter: brightness(0.92);
 }
 .btn-secondary:active {
-  transform: scale(0.97);
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--c-secondary) 55%, #000000);
 }
 
+/* Functional accent/danger button (follows --c-accent) */
 .btn-accent {
   background-color: var(--c-accent);
   color: var(--c-accent-ink);
-  transition: filter 0.15s ease, transform 0.12s ease;
+  border: 1px solid color-mix(in srgb, var(--c-accent) 78%, #000000);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--c-accent) 60%, #000000);
+  transition: filter 0.12s ease, transform 0.1s ease;
 }
 .btn-accent:hover {
-  filter: brightness(0.92);
+  filter: brightness(0.9);
 }
 .btn-accent:active {
-  transform: scale(0.97);
+  transform: translateY(1px);
 }
 
 .theme-border {
@@ -127,38 +234,149 @@
 .nav-item-active {
   background-color: var(--c-primary);
   color: var(--c-primary-ink);
-  box-shadow: 0 8px 20px -10px rgba(22, 35, 17, 0.25);
+  border: 1px solid color-mix(in srgb, var(--c-primary) 75%, #000000);
+}
+
+/* Dynamic solid navbar (default deep forest green + yellow rule) */
+.futura-navbar {
+  background-color: var(--c-nav-bg);
+  color: var(--c-nav-ink);
+  border-bottom: 3px solid var(--c-primary);
+}
+
+/* Dynamic solid hero band (default deep royal purple + green rule) */
+.futura-hero-band {
+  background-color: var(--c-hero-bg);
+  color: var(--c-hero-ink);
+  border-bottom: 4px solid var(--c-green);
+}
+
+/* Dynamic solid stats ribbon (follows --c-nav-bg) */
+.futura-dark-ribbon {
+  background-color: var(--c-nav-bg);
+  color: var(--c-nav-ink);
+  border: 2px solid color-mix(in srgb, var(--c-nav-bg) 75%, #000000);
+  border-bottom: 4px solid var(--c-primary);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.12);
+}
+
+/* Dynamic solid accent CTA card (follows --c-hero-bg) */
+.futura-dark-card {
+  background-color: var(--c-hero-bg);
+  color: var(--c-hero-ink);
+  border: 2px solid color-mix(in srgb, var(--c-hero-bg) 75%, #000000);
+  border-top: 4px solid var(--c-primary);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.12);
+}
+
+.futura-circle-primary {
+  background-color: var(--c-primary);
+  color: var(--c-primary-ink);
+  border: 2px solid color-mix(in srgb, var(--c-primary) 75%, #000000);
+}
+
+.futura-circle-secondary {
+  background-color: var(--c-secondary);
+  color: var(--c-secondary-ink);
+  border: 2px solid color-mix(in srgb, var(--c-secondary) 75%, #000000);
+}
+
+.futura-section-rule {
+  height: 2px;
+  background-color: var(--c-border-strong);
+}
+
+/* Dynamic solid footer (follows --c-nav-bg) */
+.futura-footer {
+  background-color: color-mix(in srgb, var(--c-nav-bg) 88%, #000000);
+  color: var(--c-nav-ink);
+  border-top: 4px solid var(--c-primary);
+}
+
+/* Solid purposeful icon tiles driven by theme variables */
+.icon-tile-sage {
+  background-color: color-mix(in srgb, var(--c-green) 14%, var(--c-surface-hex));
+  color: var(--c-green);
+  border: 1.5px solid color-mix(in srgb, var(--c-green) 38%, var(--c-surface-hex));
+}
+
+.icon-tile-lavender {
+  background-color: color-mix(in srgb, var(--c-secondary) 14%, var(--c-surface-hex));
+  color: var(--c-secondary);
+  border: 1.5px solid color-mix(in srgb, var(--c-secondary) 36%, var(--c-surface-hex));
+}
+
+.icon-tile-yellow {
+  background-color: color-mix(in srgb, var(--c-primary) 24%, var(--c-surface-hex));
+  color: var(--c-primary-ink);
+  border: 1.5px solid color-mix(in srgb, var(--c-primary) 68%, #000000);
+}
+
+.icon-tile-red {
+  background-color: color-mix(in srgb, var(--c-accent) 12%, var(--c-surface-hex));
+  color: var(--c-accent);
+  border: 1.5px solid color-mix(in srgb, var(--c-accent) 40%, var(--c-surface-hex));
+}
+
+/* Crisp delete icon button utility (follows --c-accent) */
+.btn-icon-delete {
+  background-color: color-mix(in srgb, var(--c-accent) 12%, var(--c-surface-hex));
+  color: var(--c-accent);
+  border: 1px solid color-mix(in srgb, var(--c-accent) 40%, var(--c-surface-hex));
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.btn-icon-delete:hover {
+  background-color: var(--c-accent);
+  color: var(--c-accent-ink);
+  border-color: color-mix(in srgb, var(--c-accent) 75%, #000000);
 }
 
 @keyframes fadeSlideUp {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.985);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 .animate-in {
-  animation: fadeSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fadeSlideUp 0.2s ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in {
+    animation: none;
+  }
+  .glass-card,
+  .glass-card-hover,
+  .btn-primary,
+  .btn-secondary,
+  .btn-accent {
+    transition: none;
+  }
+  html,
+  body {
+    scroll-behavior: auto;
+  }
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: color-mix(in srgb, var(--c-bg) 85%, #000000);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(120, 130, 110, 0.35);
-  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-secondary) 55%, var(--c-bg));
+  border-radius: 6px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(120, 130, 110, 0.55);
+  background: var(--c-secondary);
 }

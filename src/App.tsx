@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
+  ArrowUp,
   Cloud,
   CloudOff,
   Download,
@@ -165,11 +167,16 @@ function loadInitialState(): TcArchiveState {
         mergedMenus.push(stnkMenu);
       }
     }
+    const rawTheme = { ...fallback.theme, ...(parsed.theme || {}) };
+    const isPaleDefault =
+      rawTheme.paletteId === 'meadow-lavender' &&
+      rawTheme.bg?.toUpperCase() === '#F6F8F5' &&
+      rawTheme.primary?.toUpperCase() === '#86C79C';
     return {
       ...fallback,
       ...parsed,
       site: { ...fallback.site, ...(parsed.site || {}) },
-      theme: { ...fallback.theme, ...(parsed.theme || {}) },
+      theme: isPaleDefault ? fallback.theme : rawTheme,
       letterFormat: { ...fallback.letterFormat, ...(parsed.letterFormat || {}) },
       menus: mergedMenus,
       members: Array.isArray(parsed.members) ? parsed.members : fallback.members,
@@ -226,7 +233,36 @@ export default function App() {
   const [myAllowedSections, setMyAllowedSections] = useState<string[] | null>(null);
   const lastCloudPayloadsRef = useRef<Partial<Record<WorkspaceSectionKey, string>>>({});
   const cloudVersionsRef = useRef<Partial<Record<WorkspaceSectionKey, number>>>({});
-  const dirtySectionsRef = useRef<Set<WorkspaceSectionKey>>(new Set());
+  const pendingKey = 'tc_pending_sync_sections_v1';
+  const loadPendingSections = (): Set<WorkspaceSectionKey> => {
+    try {
+      const raw = localStorage.getItem(pendingKey);
+      if (!raw) return new Set();
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        return new Set(
+          arr.filter((k): k is WorkspaceSectionKey =>
+            (WORKSPACE_SECTION_KEYS as readonly string[]).includes(k)
+          )
+        );
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return new Set();
+  };
+  const persistPendingSections = (set: Set<WorkspaceSectionKey>) => {
+    try {
+      if (set.size === 0) {
+        localStorage.removeItem(pendingKey);
+      } else {
+        localStorage.setItem(pendingKey, JSON.stringify(Array.from(set)));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
+  const dirtySectionsRef = useRef<Set<WorkspaceSectionKey>>(loadPendingSections());
   const inFlightSectionsRef = useRef<Set<WorkspaceSectionKey>>(new Set());
   const pushTimerRef = useRef<number | null>(null);
   const cloudReadyRef = useRef<boolean>(false);
@@ -292,7 +328,6 @@ export default function App() {
         cloudReadyRef.current = false;
         lastCloudPayloadsRef.current = {};
         cloudVersionsRef.current = {};
-        dirtySectionsRef.current.clear();
         inFlightSectionsRef.current.clear();
         if (pushTimerRef.current) {
           window.clearTimeout(pushTimerRef.current);
@@ -405,11 +440,12 @@ export default function App() {
           const localPayload = extractSectionPayload(current, key);
           const cachedPayload = lastCloudPayloadsRef.current[key];
           const isDirty =
-            cloudReadyRef.current &&
             editable &&
             (dirtySectionsRef.current.has(key) ||
               inFlightSectionsRef.current.has(key) ||
-              (cachedPayload !== undefined && localPayload !== cachedPayload));
+              (cloudReadyRef.current &&
+                cachedPayload !== undefined &&
+                localPayload !== cachedPayload));
 
           if (isDirty) {
             hasPendingLocal = true;
@@ -467,6 +503,7 @@ export default function App() {
         newlyDirty = true;
       }
     }
+    if (newlyDirty) persistPendingSections(dirtySectionsRef.current);
     if (!newlyDirty && dirtySectionsRef.current.size === 0) return;
 
     if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
@@ -503,6 +540,7 @@ export default function App() {
             const currentPayload = extractSectionPayload(stateRef.current, key);
             if (currentPayload === payload) {
               dirtySectionsRef.current.delete(key);
+              persistPendingSections(dirtySectionsRef.current);
             }
           } finally {
             inFlightSectionsRef.current.delete(key);
@@ -516,8 +554,8 @@ export default function App() {
           setSyncState(dirtySectionsRef.current.size > 0 ? 'syncing' : 'synced');
         })
         .catch((err) => {
-          // Clear failed keys from dirty set so UI doesn't loop forever; user sees the exact reason.
-          toPush.forEach(({ key }) => dirtySectionsRef.current.delete(key));
+          // Keep failed keys in pending storage so local edits are NOT wiped on next reload,
+          // while showing the exact error reason to the user.
           const msg = err instanceof Error ? err.message : String(err);
           const lower = msg.toLowerCase();
           toast(
@@ -537,25 +575,42 @@ export default function App() {
     };
   }, [state, fbUid, isFullCloudAdmin, myAllowedSections, toast]);
 
-  // Apply dynamic theme CSS variables
+  // Apply dynamic theme CSS variables (all editable by Admin via Studio Tema)
   useEffect(() => {
     const t = state.theme;
     const root = document.documentElement.style;
+    const navBg = t.navBg || '#183B26';
+    const heroBg = t.heroBg || '#2E1C59';
+    const greenAccent = t.greenAccent || '#1B5130';
+    const tableHeaderBg = t.tableHeaderBg || '#3B2475';
+    const tableStripeBg = t.tableStripeBg || '#F4F2FA';
+
     root.setProperty('--c-primary', t.primary);
-    root.setProperty('--c-primary-ink', getContrastInk(t.primary));
+    root.setProperty('--c-primary-ink', t.primaryText || getContrastInk(t.primary));
     root.setProperty('--c-secondary', t.secondary);
-    root.setProperty('--c-secondary-ink', getContrastInk(t.secondary));
+    root.setProperty('--c-secondary-ink', t.secondaryText || getContrastInk(t.secondary));
     root.setProperty('--c-accent', t.accent);
-    root.setProperty('--c-accent-ink', getContrastInk(t.accent));
+    root.setProperty('--c-accent-ink', t.accentText || getContrastInk(t.accent));
     root.setProperty('--c-bg', t.bg);
     root.setProperty('--c-surface', hexToRgbTuple(t.surface));
+    root.setProperty('--c-surface-hex', t.surface);
     root.setProperty('--c-surface-alpha', String(t.surfaceAlpha));
     root.setProperty('--c-text', t.text);
     root.setProperty('--c-muted', t.muted);
-    root.setProperty('--c-border', hexToRgba(t.text, 0.12));
+    root.setProperty('--c-border', hexToRgba(t.text, 0.16));
+    root.setProperty('--c-border-strong', hexToRgba(t.text, 0.28));
     root.setProperty('--radius-card', `${t.radius}px`);
     root.setProperty('--wp-blur', `${t.wallpaperBlur}px`);
     root.setProperty('--wp-dim', String(t.wallpaperDim));
+    root.setProperty('--c-nav-bg', navBg);
+    root.setProperty('--c-nav-ink', t.navText || getContrastInk(navBg));
+    root.setProperty('--c-hero-bg', heroBg);
+    root.setProperty('--c-hero-ink', t.heroText || getContrastInk(heroBg));
+    root.setProperty('--c-green', greenAccent);
+    root.setProperty('--c-green-ink', t.greenText || getContrastInk(greenAccent));
+    root.setProperty('--c-table-head', tableHeaderBg);
+    root.setProperty('--c-table-head-ink', t.tableHeaderText || getContrastInk(tableHeaderBg));
+    root.setProperty('--c-table-stripe', tableStripeBg);
   }, [state.theme]);
 
   // Global keyboard shortcuts
@@ -633,6 +688,18 @@ export default function App() {
         surface: pal.surface,
         text: pal.text,
         muted: pal.muted,
+        navBg: pal.navBg || prev.theme.navBg || '#183B26',
+        heroBg: pal.heroBg || prev.theme.heroBg || '#2E1C59',
+        greenAccent: pal.greenAccent || prev.theme.greenAccent || '#1B5130',
+        tableHeaderBg: pal.tableHeaderBg || prev.theme.tableHeaderBg || '#3B2475',
+        tableStripeBg: pal.tableStripeBg || prev.theme.tableStripeBg || '#F4F2FA',
+        navText: pal.navText || '',
+        heroText: pal.heroText || '',
+        tableHeaderText: pal.tableHeaderText || '',
+        primaryText: pal.primaryText || '',
+        secondaryText: pal.secondaryText || '',
+        greenText: pal.greenText || '',
+        accentText: pal.accentText || '',
         wallpaper: prev.theme.wallpaper === 'custom' ? 'custom' : pal.wallpaper,
       },
     }));
@@ -740,6 +807,7 @@ export default function App() {
               setSiteModalOpen(true);
             }}
             onOpenSlideManager={() => setSlideManagerOpen(true)}
+            onOpenSearch={() => setSearchOpen(true)}
             onSaveDashboardLayout={(order, subOrders) => {
               setState((prev) => ({
                 ...prev,
@@ -773,19 +841,33 @@ export default function App() {
               setCalendarToken(null);
             }}
             onSaveProker={(p, isNew) => {
+              if (!fbUid || !isEmailVerified || !cloudReadyRef.current) {
+                dirtySectionsRef.current.add('prokers');
+                persistPendingSections(dirtySectionsRef.current);
+              }
               setState((prev) => syncFromProkerSave(prev, p, isNew));
               toast(
                 isNew
                   ? 'Program kerja ditambahkan & disinkronkan ke Panitia/Kalender.'
+                  : !fbUid || !isEmailVerified
+                  ? 'Program kerja disimpan lokal (akan disinkronkan saat login cloud).'
                   : 'Program kerja diperbarui & tersinkron ke Panitia/Kalender.',
                 'success'
               );
             }}
             onDeleteProker={(id) => {
+              if (!fbUid || !isEmailVerified || !cloudReadyRef.current) {
+                dirtySectionsRef.current.add('prokers');
+                persistPendingSections(dirtySectionsRef.current);
+              }
               setState((prev) => syncFromProkerDelete(prev, id));
               toast('Program kerja dihapus (timeline terkait ikut dibersihkan).', 'info');
             }}
             onSaveFootnote={(txt) => {
+              if (!fbUid || !isEmailVerified || !cloudReadyRef.current) {
+                dirtySectionsRef.current.add('prokers');
+                persistPendingSections(dirtySectionsRef.current);
+              }
               setState((prev) => ({ ...prev, prokerFootnote: txt }));
               toast('Catatan diperbarui.', 'success');
             }}
@@ -1039,6 +1121,22 @@ export default function App() {
               }));
               toast(`Kolom "${label}" ditambahkan.`, 'success');
             }}
+            onDeleteMeetingCol={(colName) => {
+              setState((prev) => {
+                const nextRecords: Record<string, Record<string, string>> = {};
+                Object.entries(prev.attendanceRecords).forEach(([memberId, rec]) => {
+                  const copy = { ...(rec || {}) };
+                  delete copy[colName];
+                  nextRecords[memberId] = copy;
+                });
+                return {
+                  ...prev,
+                  attendanceCols: prev.attendanceCols.filter((c) => c !== colName),
+                  attendanceRecords: nextRecords,
+                };
+              });
+              toast(`Kolom "${colName}" dihapus.`, 'info');
+            }}
             onCycleAttendance={(memberId, colName) => {
               const order = ['', 'H', 'I', 'S', 'A'];
               setState((prev) => {
@@ -1238,6 +1336,13 @@ export default function App() {
               setState((prev) => ({ ...prev, notulensi: [...prev.notulensi, item] }));
               toast('Notulensi baru ditambahkan.', 'success');
             }}
+            onDeleteNotulensi={(id) => {
+              setState((prev) => ({
+                ...prev,
+                notulensi: prev.notulensi.filter((n) => n.id !== id),
+              }));
+              toast('Notulensi dihapus.', 'info');
+            }}
           />
         );
       case 'arsip':
@@ -1335,12 +1440,17 @@ export default function App() {
     }
   };
 
+  const navQuickItems = visibleMenus.slice(0, 6);
+
   const sidebarContent = (
     <div className="flex flex-col h-full">
-      <div className="px-4 py-4 border-b theme-border flex items-center justify-between gap-2">
+      <div className="px-4 py-4 border-b-[3px] border-[var(--c-primary)] flex items-center justify-between gap-2 bg-[var(--c-nav-bg)] text-[var(--c-nav-ink)]">
         <button
           type="button"
-          onClick={() => navigate('dashboard')}
+          onClick={() => {
+            navigate('dashboard');
+            setSidebarOpen(false);
+          }}
           className="flex items-center gap-2.5 text-left min-w-0 cursor-pointer"
         >
           <SiteLogo
@@ -1349,24 +1459,24 @@ export default function App() {
             title={state.site.title}
           />
           <div className="min-w-0">
-            <p className="font-extrabold text-sm leading-tight truncate">{state.site.title}</p>
-            <p className="text-[11px] theme-muted truncate">{state.site.subtitle}</p>
+            <p className="font-extrabold text-sm leading-tight truncate text-[var(--c-nav-ink)]">{state.site.title}</p>
+            <p className="text-[11px] text-[var(--c-primary)] truncate font-semibold">{state.site.subtitle}</p>
           </div>
         </button>
         <button
           type="button"
           onClick={() => setSidebarOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg hover:bg-black/10 cursor-pointer"
+          className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-[var(--c-nav-ink)] cursor-pointer transition"
           aria-label="Tutup menu"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
         {groupedMenus.map((grp) => (
           <div key={grp.name} className="space-y-1">
-            <p className="px-3 text-[10px] font-bold uppercase tracking-widest theme-muted opacity-80">
+            <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] theme-muted">
               {grp.name}
             </p>
             {grp.items.map((m) => {
@@ -1375,12 +1485,20 @@ export default function App() {
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => navigate(m.id)}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                    active ? 'nav-item-active font-bold' : 'hover:bg-black/[0.06]'
-                  } ${!m.visible ? 'opacity-50' : ''}`}
+                  onClick={() => {
+                    navigate(m.id);
+                    setSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] transition cursor-pointer ${
+                    active
+                      ? 'nav-item-active font-bold'
+                      : 'font-semibold text-[var(--c-text)] hover:bg-black/[0.06]'
+                  } ${!m.visible ? 'opacity-45' : ''}`}
                 >
-                  <TcIcon name={m.icon} className="w-4 h-4 shrink-0" />
+                  <TcIcon
+                    name={m.icon}
+                    className={`w-4 h-4 shrink-0 ${active ? 'text-[#162311]' : 'theme-muted'}`}
+                  />
                   <span className="truncate flex-1 text-left">{m.label}</span>
                 </button>
               );
@@ -1389,29 +1507,35 @@ export default function App() {
         ))}
       </nav>
 
-      <div className="p-3 border-t theme-border space-y-2">
+      <div className="p-3.5 border-t theme-border space-y-2 bg-black/[0.02]">
         {canEdit('menus') && (
           <button
             type="button"
-            onClick={() => setMenuMgrOpen(true)}
-            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border theme-border hover:bg-black/5 text-[11px] font-bold cursor-pointer"
+            onClick={() => {
+              setMenuMgrOpen(true);
+              setSidebarOpen(false);
+            }}
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border theme-border bg-white hover:bg-black/[0.04] text-[11px] font-bold cursor-pointer transition"
           >
             <LayoutList className="w-3.5 h-3.5" /> Kelola Menu
           </button>
         )}
         <button
           type="button"
-          onClick={() => setCloudModalOpen(true)}
-          className="w-full px-3 py-2 rounded-xl bg-black/[0.03] hover:bg-black/[0.06] text-[11px] flex items-center justify-between cursor-pointer transition"
+          onClick={() => {
+            setCloudModalOpen(true);
+            setSidebarOpen(false);
+          }}
+          className="w-full px-3 py-2.5 rounded-xl border theme-border bg-white hover:bg-black/[0.03] text-[11px] flex items-center justify-between cursor-pointer transition"
         >
-          <span className="theme-muted font-medium">Akses</span>
+          <span className="theme-muted font-medium">Status Akses</span>
           <span
-            className={`font-bold px-2 py-0.5 rounded-full text-[10px] truncate max-w-[140px] ${
+            className={`font-bold text-[11px] truncate max-w-[140px] ${
               isFullAdmin
-                ? 'btn-secondary'
+                ? 'text-[#6E4BD6]'
                 : fbUser && myAllowedSections && myAllowedSections.length > 0
-                ? 'bg-[var(--c-primary)]/45'
-                : 'bg-black/8 theme-muted'
+                ? 'text-[#162311]'
+                : 'theme-muted'
             }`}
           >
             {isBootstrappedAdmin
@@ -1430,83 +1554,111 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen relative">
-      {/* Dynamic Wallpaper Layers */}
+    <div className="min-h-screen relative flex flex-col">
+      {/* Dynamic Wallpaper Layers (editable by Admin via Studio Tema) */}
       <div id="wallpaper-layer" style={getWallpaperStyle(state.theme)} />
       <div id="wallpaper-overlay" />
 
-      <div className="relative z-10 flex min-h-screen">
-        {/* Desktop Sidebar */}
-        <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen p-3">
-          <div className="glass-card h-full overflow-hidden">{sidebarContent}</div>
-        </aside>
+      {/* Slide-Over Full Navigation Drawer (Mobile & Desktop "Semua Menu") */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setSidebarOpen(false);
+          }}
+        >
+          <aside className="w-80 max-w-[85vw] h-full theme-surface-solid shadow-2xl border-r theme-border animate-in">
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
 
-        {/* Mobile Drawer */}
-        {sidebarOpen && (
-          <div
-            className="fixed inset-0 z-40 lg:hidden bg-black/40 backdrop-blur-xs"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setSidebarOpen(false);
-            }}
-          >
-            <aside className="w-72 max-w-[82vw] h-full theme-surface-solid shadow-2xl border-r theme-border animate-in">
-              {sidebarContent}
-            </aside>
-          </div>
-        )}
-
-        {/* Main Column */}
-        <div className="flex-1 min-w-0 flex flex-col p-3 lg:pl-1 lg:pr-4 gap-3.5">
-          {/* Topbar */}
-          <header className="sticky top-3 z-30 glass-card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+      <div className="relative z-10 flex flex-col min-h-screen">
+        {/* Dynamic Solid Top Horizontal Navbar (editable by Admin) */}
+        <header className="sticky top-0 z-40 futura-navbar shadow-[0_4px_12px_-6px_rgba(0,0,0,0.35)]">
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[68px] flex items-center justify-between gap-3">
+            {/* Brand Left */}
+            <div className="flex items-center gap-2.5 shrink-0 min-w-0">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                className="lg:hidden p-2 rounded-xl border theme-border hover:bg-black/5 cursor-pointer"
-                aria-label="Buka menu navigasi"
+                className="p-2 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 text-[var(--c-nav-ink)] cursor-pointer transition shrink-0"
+                aria-label="Buka semua menu"
+                title="Semua Menu"
               >
                 <Menu className="w-4 h-4" />
               </button>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-base sm:text-lg font-extrabold tracking-tight truncate">
-                    {activeMenu.label}
-                  </h1>
-                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[var(--c-primary)]/45 shrink-0">
-                    {state.site.periodeBadge}
-                  </span>
+              <button
+                type="button"
+                onClick={() => navigate('dashboard')}
+                className="flex items-center gap-2.5 text-left min-w-0 cursor-pointer"
+              >
+                <SiteLogo
+                  logoUrl={state.site.logoUrl}
+                  logoEmoji={state.site.logoEmoji}
+                  title={state.site.title}
+                  sizeClass="w-9 h-9"
+                />
+                <div className="min-w-0">
+                  <p className="font-extrabold text-sm sm:text-[15px] leading-tight truncate text-[var(--c-nav-ink)] tracking-tight">
+                    {state.site.title}
+                  </p>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--c-primary)] truncate">
+                    {state.site.subtitle}
+                  </p>
                 </div>
-                {activeMenu.desc && (
-                  <p className="text-[11px] theme-muted truncate">{activeMenu.desc}</p>
-                )}
-              </div>
+              </button>
             </div>
 
-            <div className="flex items-center gap-2 ml-auto">
+            {/* Center Navigation Links (Desktop) */}
+            <nav className="hidden lg:flex items-center gap-1 min-w-0" aria-label="Navigasi utama">
+              {navQuickItems.map((m) => {
+                const active = m.id === activeMenu.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => navigate(m.id)}
+                    className={`relative px-3 py-2 text-[13px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition rounded-lg ${
+                      active
+                        ? 'text-[var(--c-primary)] font-bold bg-white/12'
+                        : 'text-[var(--c-nav-ink)]/90 hover:text-[var(--c-nav-ink)] hover:bg-white/12'
+                    }`}
+                  >
+                    {m.label}
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-0.5 left-3 right-3 h-0.5 rounded-full bg-[var(--c-primary)]"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Right Controls */}
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="px-3 py-2 rounded-xl border theme-border hover:bg-black/5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                className="w-9 h-9 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 text-[var(--c-nav-ink)] flex items-center justify-center cursor-pointer transition shrink-0"
                 title="Cari Cepat (Ctrl+K)"
+                aria-label="Cari cepat"
               >
-                <Search className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Cari</span>
-                <kbd className="hidden md:inline text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/8 theme-muted">
-                  Ctrl+K
-                </kbd>
+                <Search className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => setCloudModalOpen(true)}
-                className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+                className={`h-9 px-2.5 sm:px-3 rounded-lg border text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition ${
                   syncState === 'synced'
-                    ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700'
+                    ? 'border-[var(--c-primary)]/60 bg-white/15 text-[var(--c-nav-ink)]'
                     : syncState === 'syncing' || syncState === 'connecting'
-                    ? 'border-[var(--c-secondary)]/40 bg-[var(--c-secondary)]/12 text-[var(--c-secondary)]'
+                    ? 'border-[var(--c-secondary)] bg-[var(--c-secondary)] text-[var(--c-secondary-ink)]'
                     : syncState === 'empty-cloud' || syncState === 'unverified'
-                    ? 'border-amber-500/40 bg-amber-500/12 text-amber-800'
-                    : 'theme-border hover:bg-black/5'
+                    ? 'border-[var(--c-primary)] bg-[var(--c-primary)] text-[var(--c-primary-ink)]'
+                    : 'border-white/25 bg-white/10 text-[var(--c-nav-ink)] hover:bg-white/20'
                 }`}
                 title="Sinkronisasi Firebase Firestore"
               >
@@ -1517,7 +1669,7 @@ export default function App() {
                 ) : (
                   <CloudOff className="w-3.5 h-3.5" />
                 )}
-                <span className="hidden md:inline">
+                <span className="hidden xl:inline">
                   {syncState === 'synced'
                     ? 'Tersinkron'
                     : syncState === 'syncing' || syncState === 'connecting'
@@ -1529,14 +1681,17 @@ export default function App() {
                     : 'Akun / Cloud'}
                 </span>
               </button>
-              <button
-                type="button"
-                onClick={() => setThemeOpen(true)}
-                className="px-3 py-2 rounded-xl btn-secondary text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Palette className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Tema</span>
-              </button>
+              {canEdit('theme') && (
+                <button
+                  type="button"
+                  onClick={() => setThemeOpen(true)}
+                  className="h-9 px-3 rounded-lg btn-secondary text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  title="Edit Tema & Warna (Admin)"
+                >
+                  <Palette className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Tema</span>
+                </button>
+              )}
               {!fbUser && (
                 isAdmin ? (
                   <button
@@ -1545,7 +1700,7 @@ export default function App() {
                       setIsAdmin(false);
                       toast('Mode Admin dinonaktifkan.', 'info');
                     }}
-                    className="px-3 py-2 rounded-xl btn-primary text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3.5 rounded-lg btn-primary text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Admin Lokal</span>
@@ -1554,148 +1709,323 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setAdminLoginOpen(true)}
-                    className="px-3 py-2 rounded-xl border theme-border hover:bg-black/5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3.5 sm:px-4 rounded-lg btn-primary text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Lock className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Masuk Admin</span>
+                    <ArrowRight className="w-3.5 h-3.5 hidden sm:inline" />
                   </button>
                 )
               )}
             </div>
-          </header>
+          </div>
+        </header>
 
-          {/* Admin / Restricted Access Ribbon */}
-          {isFullAdmin ? (
-            <div className="glass-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs border-l-4 border-l-[var(--c-secondary)] animate-in">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSiteModalKey((k) => k + 1);
-                    setSiteModalOpen(true);
-                  }}
-                  className="px-3 py-1.5 rounded-xl border theme-border hover:bg-black/5 font-semibold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Settings className="w-3.5 h-3.5" /> Identitas Web
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMenuMgrOpen(true)}
-                  className="px-3 py-1.5 rounded-xl border theme-border hover:bg-black/5 font-semibold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <LayoutList className="w-3.5 h-3.5" /> Kelola Menu
-                </button>
-                {isBootstrappedAdmin && (
+        {/* Solid Admin / Restricted Access Ribbon */}
+        {(isFullAdmin || (fbUser && myAllowedSections && myAllowedSections.length > 0) || (fbUser && !isEmailVerified)) && (
+          <div className="bg-[#F4F1FA] border-b-2 border-[#D2CEE0]">
+            <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-2">
+              {isFullAdmin ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#1B2418]">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSiteModalKey((k) => k + 1);
+                        setSiteModalOpen(true);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-[#B8B2CC] bg-white hover:bg-[#EDE7FA] font-semibold flex items-center gap-1.5 cursor-pointer transition"
+                    >
+                      <Settings className="w-3.5 h-3.5 text-[#3B2475]" /> Identitas Web
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMenuMgrOpen(true)}
+                      className="px-3 py-1.5 rounded-lg border border-[var(--c-border-strong)] bg-white hover:bg-[#E2F2E7] font-semibold flex items-center gap-1.5 cursor-pointer transition"
+                    >
+                      <LayoutList className="w-3.5 h-3.5 text-[var(--c-green)]" /> Kelola Menu
+                    </button>
+                    {canEdit('theme') && (
+                      <button
+                        type="button"
+                        onClick={() => setThemeOpen(true)}
+                        className="px-3 py-1.5 rounded-lg border border-[var(--c-border-strong)] bg-white hover:bg-[#EDE7FA] font-semibold flex items-center gap-1.5 cursor-pointer transition"
+                      >
+                        <Palette className="w-3.5 h-3.5 text-[var(--c-secondary)]" /> Warna &amp; Tema
+                      </button>
+                    )}
+                    {isBootstrappedAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setCloudModalOpen(true)}
+                        className="px-3 py-1.5 rounded-lg btn-secondary font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" /> Atur Akses Akun
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleBackupJson}
+                      className="px-3 py-1.5 rounded-lg border border-[#B8B2CC] bg-white hover:bg-[#E2F2E7] font-semibold flex items-center gap-1.5 cursor-pointer transition"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#1B5130]" /> Backup JSON
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => restoreInputRef.current?.click()}
+                      className="px-3 py-1.5 rounded-lg border border-[#B8B2CC] bg-white hover:bg-[#EDE7FA] font-semibold flex items-center gap-1.5 cursor-pointer transition"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-[#3B2475]" /> Restore
+                    </button>
+                    <input
+                      ref={restoreInputRef}
+                      type="file"
+                      accept="application/json"
+                      className="hidden"
+                      onChange={handleRestoreFile}
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setResetConfirmOpen(true)}
+                      className="px-3 py-1.5 rounded-lg border border-[#FCA5A5] bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#DC2626] hover:text-white font-semibold flex items-center gap-1 cursor-pointer transition"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" /> Reset Data
+                    </button>
+                    {!fbUser && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAdmin(false);
+                          toast('Keluar dari Mode Admin.', 'info');
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-[#B8B2CC] bg-white hover:bg-[#EDE7FA] font-semibold flex items-center gap-1 cursor-pointer transition"
+                      >
+                        <LogOut className="w-3.5 h-3.5" /> Keluar
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : fbUser && myAllowedSections && myAllowedSections.length > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#1B2418]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ShieldCheck className="w-4 h-4 shrink-0 text-[#1B5130]" />
+                    <p className="truncate sm:whitespace-normal">
+                      <strong className="font-bold text-[#3B2475]">Akses Edit Aktif:</strong>{' '}
+                      {myAllowedSections
+                        .map((k) => SECTION_PERMISSION_META.find((m) => m.key === k)?.label || k)
+                        .join(', ')}{' '}
+                      <span className="text-[#4E584B]">· Tersimpan otomatis ke database</span>
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setCloudModalOpen(true)}
-                    className="px-3 py-1.5 rounded-xl btn-secondary font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-1 rounded-lg border border-[#B8B2CC] bg-white hover:bg-[#EDE7FA] text-[11px] font-semibold shrink-0 cursor-pointer"
                   >
-                    <ShieldCheck className="w-3.5 h-3.5" /> Atur Akses Akun
+                    Detail Akun
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleBackupJson}
-                  className="px-3 py-1.5 rounded-xl border theme-border hover:bg-black/5 font-semibold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" /> Backup JSON
-                </button>
-                <button
-                  type="button"
-                  onClick={() => restoreInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-xl border theme-border hover:bg-black/5 font-semibold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Upload className="w-3.5 h-3.5" /> Restore
-                </button>
-                <input
-                  ref={restoreInputRef}
-                  type="file"
-                  accept="application/json"
-                  className="hidden"
-                  onChange={handleRestoreFile}
-                />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setResetConfirmOpen(true)}
-                  className="px-3 py-1.5 rounded-xl border border-[#BA0001]/35 text-[#BA0001] hover:bg-[#BA0001]/10 font-semibold flex items-center gap-1 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" /> Reset Data
-                </button>
-                {!fbUser && (
+                </div>
+              ) : fbUser && !isEmailVerified ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#713F12]">
+                  <p className="truncate sm:whitespace-normal">
+                    <strong className="font-bold text-[#B91C1C]">Verifikasi email diperlukan</strong> untuk menghubungkan akun <strong>{fbUser.email}</strong> ke database Firestore.
+                  </p>
                   <button
                     type="button"
-                    onClick={() => {
-                      setIsAdmin(false);
-                      toast('Keluar dari Mode Admin.', 'info');
-                    }}
-                    className="px-3 py-1.5 rounded-xl border theme-border hover:bg-black/5 font-semibold flex items-center gap-1 cursor-pointer"
+                    onClick={() => setCloudModalOpen(true)}
+                    className="px-3 py-1 rounded-lg btn-primary text-[11px] font-bold shrink-0 cursor-pointer"
                   >
-                    <LogOut className="w-3.5 h-3.5" /> Keluar
+                    Cek Verifikasi
                   </button>
-                )}
-              </div>
+                </div>
+              ) : null}
             </div>
-          ) : fbUser && myAllowedSections && myAllowedSections.length > 0 ? (
-            <div className="glass-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs border-l-4 border-l-[var(--c-primary)] animate-in">
-              <div className="flex items-center gap-2 min-w-0">
-                <ShieldCheck className="w-4 h-4 shrink-0 text-[var(--c-secondary)]" />
-                <p className="truncate sm:whitespace-normal">
-                  <strong className="font-bold">Akses Edit Aktif:</strong>{' '}
-                  {myAllowedSections
-                    .map((k) => SECTION_PERMISSION_META.find((m) => m.key === k)?.label || k)
-                    .join(', ')}{' '}
-                  <span className="theme-muted">· Tersimpan otomatis ke database</span>
+          </div>
+        )}
+
+        {/* Main Content Area */}
+        <main className="flex-1 w-full">
+          {activeMenu.type === 'dashboard' ? (
+            renderMainContent()
+          ) : (
+            <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+              <div className="glass-card border-l-4 border-l-[#3B2475] px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h1 className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#1B2418]">
+                      {activeMenu.label}
+                    </h1>
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded bg-[#F5C518] text-[#1C2418] border border-[#C99D04]">
+                      {state.site.periodeBadge}
+                    </span>
+                  </div>
+                  {activeMenu.desc && (
+                    <p className="text-xs sm:text-[13px] theme-muted mt-0.5">{activeMenu.desc}</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('dashboard')}
+                  className="px-3.5 py-2 rounded-lg border border-[#B8B2CC] bg-white hover:bg-[#EDE7FA] text-xs font-bold text-[#1B2418] cursor-pointer transition shrink-0"
+                >
+                  ← Kembali ke Beranda
+                </button>
+              </div>
+              {renderMainContent()}
+            </div>
+          )}
+        </main>
+
+        {/* Dynamic Solid Multi-Column Footer (editable by Admin) */}
+        <footer className="futura-footer mt-10">
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-10">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8 pb-8 border-b border-white/15">
+              <div className="sm:col-span-2 lg:col-span-2 space-y-3.5">
+                <div className="flex items-center gap-3">
+                  <SiteLogo
+                    logoUrl={state.site.logoUrl}
+                    logoEmoji={state.site.logoEmoji}
+                    title={state.site.title}
+                    sizeClass="w-10 h-10"
+                  />
+                  <div className="min-w-0">
+                    <p className="font-extrabold text-base text-[var(--c-nav-ink)] leading-tight truncate">
+                      {state.site.title}
+                    </p>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--c-primary)] truncate">
+                      {state.site.subtitle}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-xs text-[var(--c-nav-ink)]/80 leading-relaxed max-w-sm">
+                  Pusat arsip digital terpadu Departemen Pendidikan dan Pengabdian — Tax Center Sekolah Vokasi IPB University.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setCloudModalOpen(true)}
-                className="px-2.5 py-1 rounded-lg border theme-border hover:bg-black/5 text-[11px] font-semibold shrink-0 cursor-pointer"
-              >
-                Detail Akun
-              </button>
-            </div>
-          ) : fbUser && !isEmailVerified ? (
-            <div className="glass-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs border-l-4 border-l-amber-500 animate-in">
-              <p className="truncate sm:whitespace-normal">
-                <strong className="font-bold">Verifikasi email diperlukan</strong> untuk menghubungkan akun <strong>{fbUser.email}</strong> ke database Firestore.
-              </p>
-              <button
-                type="button"
-                onClick={() => setCloudModalOpen(true)}
-                className="px-3 py-1 rounded-lg btn-secondary text-[11px] font-bold shrink-0 cursor-pointer"
-              >
-                Cek Verifikasi
-              </button>
-            </div>
-          ) : null}
 
-          {/* Main View */}
-          <main className="flex-1">{renderMainContent()}</main>
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-[var(--c-primary)]">
+                  Menu Utama
+                </p>
+                <ul className="space-y-1.5 text-xs text-[var(--c-nav-ink)]/85">
+                  {[
+                    { id: 'dashboard', label: 'Beranda' },
+                    { id: 'proker', label: 'Program Kerja' },
+                    { id: 'pengurus', label: 'Database Pengurus' },
+                    { id: 'panitia', label: 'Struktur Panitia' },
+                  ].map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => navigate(item.id)}
+                        className="hover:text-[var(--c-primary)] transition cursor-pointer font-medium"
+                      >
+                        {item.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
 
-          {/* Footer */}
-          <footer className="glass-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-[11px] theme-muted">
-            <p>{state.site.footerText}</p>
-            <div className="flex items-center gap-3">
-              {todayId && <span className="hidden sm:inline">{todayId}</span>}
-              <button
-                type="button"
-                onClick={() => setAboutOpen(true)}
-                className="font-semibold hover:underline flex items-center gap-1 cursor-pointer text-[var(--c-text)]"
-              >
-                <Info className="w-3.5 h-3.5" /> Info Data
-              </button>
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-[var(--c-primary)]">
+                  Arsip &amp; Jadwal
+                </p>
+                <ul className="space-y-1.5 text-xs text-[var(--c-nav-ink)]/85">
+                  {[
+                    { id: 'kalender-dept', label: 'Kalender Departemen' },
+                    { id: 'kalender', label: 'Kalender Akademik IPB' },
+                    { id: 'surat', label: 'Letter Tracker' },
+                    { id: 'notulensi', label: 'Notulensi Rapat' },
+                  ].map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => navigate(item.id)}
+                        className="hover:text-[var(--c-primary)] transition cursor-pointer font-medium"
+                      >
+                        {item.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-[var(--c-primary)]">
+                  Akses &amp; Info
+                </p>
+                <ul className="space-y-1.5 text-xs text-[var(--c-nav-ink)]/85">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => navigate('arsip')}
+                      className="hover:text-[var(--c-primary)] transition cursor-pointer font-medium"
+                    >
+                      Arsip Periode Lalu
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => navigate('stnk')}
+                      className="hover:text-[var(--c-primary)] transition cursor-pointer font-medium"
+                    >
+                      Pemenang STNK
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setCloudModalOpen(true)}
+                      className="hover:text-[var(--c-primary)] transition cursor-pointer font-medium"
+                    >
+                      Akun &amp; Sinkronisasi
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setAboutOpen(true)}
+                      className="hover:text-[var(--c-primary)] transition cursor-pointer font-medium"
+                    >
+                      Info Data &amp; Penyimpanan
+                    </button>
+                  </li>
+                </ul>
+              </div>
             </div>
-          </footer>
-        </div>
+
+            <div className="pt-5 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[var(--c-nav-ink)]/75">
+              <p>{state.site.footerText}</p>
+              <div className="flex items-center gap-4">
+                {todayId && <span className="hidden sm:inline font-mono">{todayId}</span>}
+                <button
+                  type="button"
+                  onClick={() => setAboutOpen(true)}
+                  className="font-semibold text-[var(--c-nav-ink)] hover:text-[var(--c-primary)] flex items-center gap-1.5 cursor-pointer transition"
+                >
+                  <Info className="w-3.5 h-3.5" /> Info Data
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                  className="w-9 h-9 rounded-lg btn-primary flex items-center justify-center cursor-pointer shrink-0"
+                  aria-label="Kembali ke atas"
+                  title="Kembali ke atas"
+                >
+                  <ArrowUp className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </footer>
       </div>
 
       {/* Drawers & Modals */}
       <ThemeStudioDrawer
-        open={themeOpen}
+        open={themeOpen && canEdit('theme')}
         theme={state.theme}
         onClose={() => setThemeOpen(false)}
         onChange={updateTheme}
@@ -1955,6 +2285,8 @@ export default function App() {
               cloudVersionsRef.current
             );
             lastCloudPayloadsRef.current = { ...lastCloudPayloadsRef.current, ...uploaded };
+            dirtySectionsRef.current.clear();
+            persistPendingSections(dirtySectionsRef.current);
             cloudReadyRef.current = true;
             setCloudDocCount(WORKSPACE_SECTION_KEYS.length);
             setLastSyncedLabel(
@@ -1981,6 +2313,8 @@ export default function App() {
               return;
             }
             lastCloudPayloadsRef.current = { ...lastCloudPayloadsRef.current, ...docsMap };
+            dirtySectionsRef.current.clear();
+            persistPendingSections(dirtySectionsRef.current);
             cloudReadyRef.current = true;
             setState((prev) => applyCloudSections(prev, docsMap));
             setLastSyncedLabel(

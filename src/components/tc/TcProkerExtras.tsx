@@ -18,6 +18,7 @@ import {
   createDriveFolder,
   deleteDriveFile,
   DriveAuthError,
+  extractDriveFileId,
   extractDriveFolderId,
   formatDriveFileSize,
   getDriveFileMeta,
@@ -47,26 +48,54 @@ export function ProkerCoverBanner({
   proker: TcProker;
   onPreview: (url: string, caption: string) => void;
 }) {
-  const [failed, setFailed] = useState(false);
-  const directUrl = toDirectImageUrl(proker.imageUrl || '');
+  const rawUrl = (proker.imageUrl || '').trim();
+  const driveId = extractDriveFileId(rawUrl);
+  const candidates = [
+    toDirectImageUrl(rawUrl),
+    driveId ? `https://lh3.googleusercontent.com/d/${driveId}=w1200` : '',
+  ].filter(Boolean);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    setFailed(false);
-  }, [directUrl]);
+    setAttempt(0);
+  }, [rawUrl]);
 
-  if (!directUrl || failed) return null;
+  if (!rawUrl) return null;
+
+  const currentSrc = candidates[attempt] || '';
+  if (!currentSrc) {
+    return (
+      <div className="w-full p-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center gap-2 min-w-0 text-amber-900">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span className="truncate font-semibold">
+            Gambar cover tersimpan, tetapi gagal dimuat{driveId ? ' (cek izin Drive: "Siapa saja yang memiliki link")' : ''}.
+          </span>
+        </div>
+        <a
+          href={safeUrl(rawUrl)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-amber-500/30 font-bold text-amber-900 inline-flex items-center gap-1 shrink-0"
+        >
+          Buka Gambar <ExternalLink className="w-3 h-3" />
+        </a>
+      </div>
+    );
+  }
 
   return (
     <button
       type="button"
-      onClick={() => onPreview(directUrl, proker.name)}
+      onClick={() => onPreview(currentSrc, proker.name)}
       className="block w-full h-44 -mx-0 rounded-2xl overflow-hidden border theme-border bg-black/[0.04] cursor-zoom-in group relative"
       title="Klik untuk memperbesar gambar"
     >
       <img
-        src={safeImageSrc(directUrl)}
+        src={safeImageSrc(currentSrc)}
         alt={proker.name}
-        onError={() => setFailed(true)}
+        referrerPolicy="no-referrer"
+        onError={() => setAttempt((n) => n + 1)}
         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
       />
       <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-lg bg-black/55 text-white text-[10px] font-semibold backdrop-blur-xs opacity-0 group-hover:opacity-100 transition">
@@ -622,8 +651,9 @@ export function ProkerDocsDriveModal({
                       className="w-full h-full block cursor-zoom-in"
                     >
                       <img
-                        src={safeUrl(direct)}
+                        src={safeImageSrc(direct)}
                         alt={img.caption || proker.name}
+                        referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
                     </button>
@@ -912,8 +942,9 @@ export function ProkerDocsDriveModal({
                           className="h-28 w-full bg-black/[0.04] overflow-hidden cursor-zoom-in"
                         >
                           <img
-                            src={safeUrl(directThumb)}
+                            src={safeImageSrc(directThumb)}
                             alt={file.name}
+                            referrerPolicy="no-referrer"
                             className="w-full h-full object-cover"
                           />
                         </button>

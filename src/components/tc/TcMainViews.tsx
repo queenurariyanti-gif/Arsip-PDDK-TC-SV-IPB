@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
+  ArrowRight,
   ArrowUpDown,
   BellRing,
   Briefcase,
@@ -48,7 +49,7 @@ import {
   type BirthdayReminderConfig,
   type SyncedBirthdayEvent,
 } from '../../lib/googleCalendar';
-import { toDirectImageUrl } from '../../lib/googleDrive';
+import { safeImageSrc, toDirectImageUrl } from '../../lib/googleDrive';
 import { INDONESIA_HOLIDAYS } from '../../lib/idCalendarData';
 import {
   findCommitteeLocation,
@@ -85,25 +86,82 @@ import { copyToClipboard, TcConfirmDialog, TcModal } from './TcUi';
 
 type ToastFn = (msg: string, type?: TcToast['type']) => void;
 
-const DEFAULT_SECTION_ORDER = ['hero', 'slideshow', 'stats', 'progress', 'spotlight', 'shortcuts', 'lower'];
+const DEFAULT_SECTION_ORDER = ['hero', 'shortcuts', 'prokers', 'stats', 'slideshow', 'progress', 'lower'];
 const DEFAULT_SUB_ORDERS: Record<string, string[]> = {
-  hero: ['welcome', 'birthday'],
   kpi: ['proker', 'members', 'letters', 'calendar'],
-  progress: ['proker', 'attendance', 'birthday'],
-  spotlight: ['stnk', 'dept'],
+  progress: ['proker', 'attendance', 'birthday', 'upcoming-bday'],
   shortcuts: ['kalender-dept', 'guidejob', 'panitia', 'stnk', 'arsip', 'notulensi'],
-  lower: ['guides', 'calendar'],
+  lower: ['stnk', 'resources', 'quick-search'],
 };
 
 const SECTION_LABELS: Record<string, string> = {
-  hero: 'Sambutan & Ulang Tahun',
-  slideshow: 'Banner Slideshow',
-  stats: 'Statistik Ringkas',
-  progress: 'Progres Departemen',
-  spotlight: 'STNK & Timeline Terdekat',
+  hero: 'Hero & Pengumuman',
   shortcuts: 'Akses Cepat Departemen',
-  lower: 'Panduan & Sorotan Kalender',
+  prokers: 'Sorotan Program Kerja',
+  stats: 'Pita Statistik Utama',
+  slideshow: 'Banner Slideshow',
+  progress: 'Progres & Agenda',
+  lower: 'STNK, Panduan & Cari Cepat',
 };
+
+function ProkerShowcaseThumb({ proker, index }: { proker: TcProker; index: number }) {
+  const [failed, setFailed] = useState(false);
+  const rawImg = proker.imageUrl || proker.images?.[0]?.url || '';
+  const direct = rawImg ? safeImageSrc(toDirectImageUrl(rawImg)) : '';
+  const showImg = Boolean(direct && !failed);
+  const badgeText =
+    (proker.status || '').toLowerCase().includes('selesai') ||
+    (proker.status || '').toLowerCase().includes('terlaksana')
+      ? 'SELESAI'
+      : proker.category === 'Triwulan'
+      ? 'TRIWULAN'
+      : 'RUTIN';
+
+  return (
+    <div
+      className="relative h-36 w-full overflow-hidden border-b-2 border-[var(--c-border)]"
+      style={{
+        backgroundColor: index % 2 === 0 ? 'var(--c-hero-bg)' : 'var(--c-nav-bg)',
+      }}
+    >
+      {showImg ? (
+        <img
+          src={direct}
+          alt={proker.fullName || proker.name}
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+        />
+      ) : (
+        <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center relative">
+          <div
+            className={`w-11 h-11 rounded-lg flex items-center justify-center mb-2 ${
+              index % 2 === 0
+                ? 'bg-[var(--c-primary)] text-[var(--c-primary-ink)] border border-black/20'
+                : 'bg-[var(--c-secondary)] text-[var(--c-secondary-ink)] border border-white/25'
+            }`}
+          >
+            <Briefcase className="w-5 h-5" />
+          </div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-white truncate max-w-full">
+            {proker.quarter || proker.date || proker.category}
+          </p>
+        </div>
+      )}
+      <span
+        className={`absolute top-2.5 left-2.5 text-[10px] font-extrabold uppercase tracking-[0.06em] px-2.5 py-0.5 rounded border ${
+          badgeText === 'SELESAI'
+            ? 'bg-[var(--c-primary)] text-[var(--c-primary-ink)] border-black/20'
+            : badgeText === 'TRIWULAN'
+            ? 'bg-[var(--c-secondary)] text-[var(--c-secondary-ink)] border-black/20'
+            : 'bg-[var(--c-green)] text-[var(--c-green-ink)] border-black/20'
+        }`}
+      >
+        {badgeText}
+      </span>
+    </div>
+  );
+}
 
 export function DashboardView({
   state,
@@ -111,6 +169,7 @@ export function DashboardView({
   onNavigate,
   onOpenSiteSettings,
   onOpenSlideManager,
+  onOpenSearch,
   onSaveDashboardLayout,
   onToast,
 }: {
@@ -119,10 +178,12 @@ export function DashboardView({
   onNavigate: (id: string) => void;
   onOpenSiteSettings: () => void;
   onOpenSlideManager: () => void;
+  onOpenSearch?: () => void;
   onSaveDashboardLayout?: (order: string[], subOrders: Record<string, string[]>) => void;
   onToast: ToastFn;
 }) {
   const [arrangeModeRaw, setArrangeModeRaw] = useState(false);
+  const [prokerFilter, setProkerFilter] = useState<'all' | 'Triwulan' | 'Bulanan' | 'selesai'>('all');
   const canArrange = isAdmin && Boolean(onSaveDashboardLayout);
   const arrangeMode = canArrange && arrangeModeRaw;
 
@@ -140,10 +201,8 @@ export function DashboardView({
   };
 
   const currentSubOrdersMap = (): Record<string, string[]> => ({
-    hero: getSubOrder('hero'),
     kpi: getSubOrder('kpi'),
     progress: getSubOrder('progress'),
-    spotlight: getSubOrder('spotlight'),
     shortcuts: getSubOrder('shortcuts'),
     lower: getSubOrder('lower'),
   });
@@ -160,8 +219,7 @@ export function DashboardView({
     if (!canArrange) return;
     const idx = sectionOrder.indexOf(id);
     if (idx < 0) return;
-    const next = moveArrayItem(sectionOrder, idx, idx + dir);
-    commitLayout(next, currentSubOrdersMap());
+    commitLayout(moveArrayItem(sectionOrder, idx, idx + dir), currentSubOrdersMap());
   };
 
   const handleReorderSub = (group: keyof typeof DEFAULT_SUB_ORDERS, fromId: string, toId: string) => {
@@ -170,8 +228,7 @@ export function DashboardView({
     const fromIdx = current.indexOf(fromId);
     const toIdx = current.indexOf(toId);
     if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
-    const nextSub = { ...currentSubOrdersMap(), [group]: moveArrayItem(current, fromIdx, toIdx) };
-    commitLayout(sectionOrder, nextSub);
+    commitLayout(sectionOrder, { ...currentSubOrdersMap(), [group]: moveArrayItem(current, fromIdx, toIdx) });
   };
 
   const handleMoveSub = (group: keyof typeof DEFAULT_SUB_ORDERS, id: string, dir: -1 | 1) => {
@@ -179,8 +236,7 @@ export function DashboardView({
     const current = getSubOrder(group);
     const idx = current.indexOf(id);
     if (idx < 0) return;
-    const nextSub = { ...currentSubOrdersMap(), [group]: moveArrayItem(current, idx, idx + dir) };
-    commitLayout(sectionOrder, nextSub);
+    commitLayout(sectionOrder, { ...currentSubOrdersMap(), [group]: moveArrayItem(current, idx, idx + dir) });
   };
 
   const handleResetLayout = () => {
@@ -200,12 +256,11 @@ export function DashboardView({
   }, [sectionOrder, state.site.dashboardSubOrders]);
 
   const sectionDrag = useDragReorder(handleReorderSection);
-  const heroDrag = useDragReorder((a, b) => handleReorderSub('hero', a, b));
   const kpiDrag = useDragReorder((a, b) => handleReorderSub('kpi', a, b));
   const progressDrag = useDragReorder((a, b) => handleReorderSub('progress', a, b));
-  const spotlightDrag = useDragReorder((a, b) => handleReorderSub('spotlight', a, b));
   const shortcutDrag = useDragReorder((a, b) => handleReorderSub('shortcuts', a, b));
   const lowerDrag = useDragReorder((a, b) => handleReorderSub('lower', a, b));
+
   const activeSemester =
     state.calendars.find((c) => c.id === state.activeSemesterId) || state.calendars[0];
 
@@ -216,9 +271,6 @@ export function DashboardView({
       .sort((a, b) => a.daysLeft - b.daysLeft)
       .slice(0, 3);
   }, [state.members]);
-
-  const pengurusCount = state.members.filter((m) => m.no !== 'SC').length;
-  const scCount = state.members.filter((m) => m.no === 'SC').length;
 
   const todayIso = useMemo(() => {
     const now = new Date();
@@ -238,7 +290,7 @@ export function DashboardView({
     return (state.deptEvents || [])
       .filter((ev) => (ev.endDate || ev.startDate || '') >= todayIso)
       .sort((a, b) => (a.startDate || '').localeCompare(b.startDate || ''))
-      .slice(0, 4);
+      .slice(0, 3);
   }, [state.deptEvents, todayIso]);
 
   const nextHoliday = useMemo(() => {
@@ -293,622 +345,334 @@ export function DashboardView({
     return { total, posted, wishwalls, withPhoto, pct };
   }, [state.members]);
 
-  const deptCategoryTone = (cat: string) => {
-    if (cat === 'Proker') return 'bg-[var(--c-primary)]/45';
-    if (cat === 'RADEPT') return 'bg-[var(--c-secondary)]/18 text-[var(--c-secondary)]';
-    if (cat === 'Deadline') return 'bg-rose-500/15 text-rose-800';
-    return 'bg-black/8 theme-muted';
-  };
+  const filteredProkers = useMemo(() => {
+    const list = state.prokers.filter((p) => {
+      if (prokerFilter === 'all') return true;
+      if (prokerFilter === 'selesai') {
+        const s = (p.status || '').toLowerCase();
+        return s.includes('selesai') || s.includes('terlaksana') || s.includes('done');
+      }
+      return p.category === prokerFilter;
+    });
+    return list.slice(0, 4);
+  }, [state.prokers, prokerFilter]);
 
   const kpiItems: Record<
     string,
-    { label: string; value: number; sub: string; icon: React.ReactNode; view: string }
+    { label: string; value: number; suffix?: string; icon: React.ReactNode; view: string }
   > = {
     proker: {
       label: 'Program Kerja',
       value: state.prokers.length,
-      sub: `${state.prokers.filter((p) => p.category === 'Triwulan').length} Triwulan · ${
-        state.prokers.filter((p) => p.category === 'Bulanan').length
-      } Rutin`,
-      icon: <Briefcase className="w-4 h-4" />,
+      icon: <Briefcase className="w-6 h-6" />,
       view: 'proker',
     },
     members: {
       label: 'Total Anggota',
       value: state.members.length,
-      sub: `${pengurusCount} Pengurus${scCount ? ` + ${scCount} SC` : ''}`,
-      icon: <Users className="w-4 h-4" />,
+      suffix: '+',
+      icon: <Users className="w-6 h-6" />,
       view: 'pengurus',
     },
     letters: {
       label: 'Surat Tercatat',
       value: state.letters.length,
-      sub: `Format ${state.letterFormat.prefix}/${state.letterFormat.year}`,
-      icon: <Mail className="w-4 h-4" />,
+      icon: <Mail className="w-6 h-6" />,
       view: 'surat',
     },
     calendar: {
       label: 'Agenda Akademik',
       value: activeSemester ? activeSemester.events.length : 0,
-      sub: activeSemester ? activeSemester.name : 'Belum ada semester',
-      icon: <CalendarIcon className="w-4 h-4" />,
+      icon: <CalendarIcon className="w-6 h-6" />,
       view: 'kalender',
     },
   };
 
-  const shortcutItems: Record<string, { id: string; label: string; icon: React.ReactNode }> = {
-    'kalender-dept': { id: 'kalender-dept', label: 'Kalender Dept', icon: <CalendarIcon className="w-4 h-4" /> },
-    guidejob: { id: 'guidejob', label: 'Guide Job', icon: <Star className="w-4 h-4" /> },
-    panitia: { id: 'panitia', label: 'Struktur Panitia', icon: <Network className="w-4 h-4" /> },
-    stnk: { id: 'stnk', label: 'Pemenang STNK', icon: <Trophy className="w-4 h-4" /> },
-    arsip: { id: 'arsip', label: 'Arsip Periode', icon: <Archive className="w-4 h-4" /> },
-    notulensi: { id: 'notulensi', label: 'Notulensi Rapat', icon: <FileText className="w-4 h-4" /> },
+  const shortcutItems: Record<
+    string,
+    { id: string; label: string; desc: string; icon: React.ReactNode }
+  > = {
+    'kalender-dept': {
+      id: 'kalender-dept',
+      label: 'Kalender Dept',
+      desc: 'Timeline kegiatan departemen & rapat',
+      icon: <CalendarIcon className="w-6 h-6" />,
+    },
+    guidejob: {
+      id: 'guidejob',
+      label: 'Guide Job',
+      desc: 'Panduan tugas BPH, Kadiv & Staff',
+      icon: <Star className="w-6 h-6" />,
+    },
+    panitia: {
+      id: 'panitia',
+      label: 'Struktur Panitia',
+      desc: 'Susunan divisi & kontak WhatsApp',
+      icon: <Network className="w-6 h-6" />,
+    },
+    stnk: {
+      id: 'stnk',
+      label: 'Pemenang STNK',
+      desc: 'Apresiasi pengurus terbaik bulanan',
+      icon: <Trophy className="w-6 h-6" />,
+    },
+    arsip: {
+      id: 'arsip',
+      label: 'Arsip Periode',
+      desc: 'Dokumen historis lintas tahun',
+      icon: <Archive className="w-6 h-6" />,
+    },
+    notulensi: {
+      id: 'notulensi',
+      label: 'Notulensi Rapat',
+      desc: 'Ringkasan hasil & tautan RADEPT',
+      icon: <FileText className="w-6 h-6" />,
+    },
   };
 
-  const heroOrder = getSubOrder('hero');
   const kpiOrder = getSubOrder('kpi');
   const progressOrder = getSubOrder('progress');
-  const spotlightOrder = getSubOrder('spotlight');
   const shortcutOrder = getSubOrder('shortcuts');
   const lowerOrder = getSubOrder('lower');
 
   const cardDragStyle = (isDragged: boolean, isOver: boolean) =>
-    `${arrangeMode ? 'ring-1 ring-dashed ring-[var(--c-secondary)]/45' : ''} ${
+    `${arrangeMode ? 'ring-1 ring-dashed ring-[var(--c-secondary)]/55' : ''} ${
       isDragged ? 'opacity-50 scale-[0.99]' : ''
     } ${isOver ? 'ring-2 ring-[var(--c-secondary)] shadow-lg' : ''} transition-all`;
 
   const renderSection = (sectionId: string) => {
     switch (sectionId) {
       case 'hero': {
-        const cards: Record<string, React.ReactNode> = {
-          welcome: (
-            <div className="glass-card p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden h-full">
-              <div className="space-y-3 relative z-10">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-[var(--c-secondary)]/18 text-[var(--c-secondary)] break-words">
-                    {state.site.heroBadge}
-                  </span>
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      onClick={onOpenSiteSettings}
-                      className="text-[11px] font-semibold px-2.5 py-1 rounded-lg border theme-border hover:bg-black/5 cursor-pointer flex items-center gap-1"
-                    >
-                      <Pencil className="w-3 h-3" /> Ubah Sambutan
-                    </button>
-                  )}
-                </div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight break-words">
-                  {state.site.heroTitle}
-                </h2>
-                <p className="text-sm theme-muted leading-relaxed max-w-2xl whitespace-pre-wrap break-words">
-                  {state.site.heroDesc}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2.5 mt-6 relative z-10">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('proker')}
-                  className="px-4 py-2.5 rounded-xl btn-primary text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer"
-                >
-                  <Briefcase className="w-4 h-4" /> Lihat Program Kerja
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('pengurus')}
-                  className="px-4 py-2.5 rounded-xl btn-secondary text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer"
-                >
-                  <Users className="w-4 h-4" /> Database Pengurus
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('surat')}
-                  className="px-4 py-2.5 rounded-xl border theme-border hover:bg-black/5 text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer"
-                >
-                  <Mail className="w-4 h-4" /> Letter Tracker
-                </button>
-              </div>
-            </div>
-          ),
-          birthday: (
-            <div className="glass-card p-5 flex flex-col justify-between h-full">
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-4">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-[var(--c-secondary)]/18 text-[var(--c-secondary)] flex items-center justify-center">
-                      <Cake className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-sm">Ulang Tahun Terdekat</h3>
-                      <p className="text-[11px] theme-muted">Fams&apos;s Birthday Tracker</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('birthday')}
-                    className="text-[11px] font-bold hover:underline cursor-pointer text-[var(--c-secondary)]"
-                  >
-                    Semua
-                  </button>
-                </div>
-                <div className="space-y-2.5">
-                  {upcomingBirthdays.map((m) => (
-                    <div
-                      key={m.id}
-                      className="flex items-center justify-between gap-2.5 p-2.5 rounded-2xl border theme-border bg-black/[0.02]"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <MemberAvatar
-                          name={m.name}
-                          photoUrl={m.photoLink}
-                          sizeClass="w-9 h-9"
-                          textClass="text-[11px]"
-                          roundedClass="rounded-xl"
-                        />
-                        <div className="min-w-0">
-                          <p className="font-bold text-xs truncate">{m.name}</p>
-                          <p className="text-[11px] theme-muted truncate">
-                            {m.birthday} · {m.major} {m.batch}
-                          </p>
-                        </div>
-                      </div>
-                      <span
-                        className={`text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 tabular-nums ${
-                          m.daysLeft === 0
-                            ? 'btn-accent'
-                            : m.daysLeft <= 14
-                            ? 'btn-secondary'
-                            : 'bg-black/8'
-                        }`}
-                      >
-                        {m.daysLeft === 0 ? 'Hari Ini!' : `${m.daysLeft} hari`}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <p className="text-[11px] theme-muted mt-4">
-                Status ucapan dapat dikelola langsung pada menu Fams&apos;s Birthday.
-              </p>
-            </div>
-          ),
-        };
-        return (
-          <div className="grid lg:grid-cols-3 gap-4">
-            {heroOrder.map((id, idx) => (
-              <div
-                key={id}
-                {...heroDrag.getDragProps(id, arrangeMode)}
-                className={`${id === 'welcome' ? 'lg:col-span-2' : ''} flex flex-col gap-2 rounded-3xl ${cardDragStyle(
-                  heroDrag.draggedId === id,
-                  heroDrag.overId === id && heroDrag.draggedId !== id
-                )}`}
-              >
-                <SortableControlsBar
-                  label={id === 'welcome' ? 'Sambutan Utama' : 'Ulang Tahun Terdekat'}
-                  index={idx}
-                  total={heroOrder.length}
-                  orientation="horizontal"
-                  visible={arrangeMode}
-                  onMove={(dir) => handleMoveSub('hero', id, dir)}
-                />
-                <div className="flex-1">{cards[id]}</div>
-              </div>
-            ))}
-          </div>
-        );
-      }
+        const titleWords = (state.site.heroTitle || '').trim().split(/\s+/).filter(Boolean);
+        const accentCount = titleWords.length >= 4 ? 2 : titleWords.length >= 2 ? 1 : 0;
+        const heroTitleLead =
+          accentCount > 0 ? titleWords.slice(0, -accentCount).join(' ') : state.site.heroTitle;
+        const heroTitleAccent = accentCount > 0 ? titleWords.slice(-accentCount).join(' ') : '';
 
-      case 'slideshow':
         return (
-          <TcHeroSlideshow
-            slides={state.site.heroSlides || []}
-            isAdmin={isAdmin}
-            onOpenManager={onOpenSlideManager}
-            onNavigate={onNavigate}
-          />
-        );
-
-      case 'stats':
-        if (!state.site.showQuickStats) return null;
-        return (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            {kpiOrder.map((id, idx) => {
-              const k = kpiItems[id];
-              if (!k) return null;
-              return (
-                <div
-                  key={id}
-                  {...kpiDrag.getDragProps(id, arrangeMode)}
-                  className={`flex flex-col gap-1.5 rounded-3xl ${cardDragStyle(
-                    kpiDrag.draggedId === id,
-                    kpiDrag.overId === id && kpiDrag.draggedId !== id
-                  )}`}
-                >
-                  <SortableControlsBar
-                    label={k.label}
-                    index={idx}
-                    total={kpiOrder.length}
-                    orientation="horizontal"
-                    visible={arrangeMode}
-                    onMove={(dir) => handleMoveSub('kpi', id, dir)}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!arrangeMode) onNavigate(k.view);
-                    }}
-                    className={`glass-card glass-card-hover p-4 sm:p-5 text-left flex-1 ${
-                      arrangeMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider theme-muted">
-                        {k.label}
+          <div>
+            {/* Solid Dynamic Hero Band (No Hero Image, Editable by Admin) */}
+            <section className="futura-hero-band relative">
+              <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-16 sm:pt-12 sm:pb-18">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+                  {/* Left Editorial Column */}
+                  <div className="lg:col-span-7 space-y-5 relative z-10">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] px-3 py-1 rounded border border-white/25 bg-[var(--c-green)] text-[var(--c-green-ink)] break-words">
+                        <Star className="w-3.5 h-3.5 fill-[var(--c-primary)] text-[var(--c-primary)] shrink-0" />
+                        {state.site.heroBadge}
                       </span>
-                      <div className="w-7 h-7 rounded-lg bg-black/6 flex items-center justify-center shrink-0">
-                        {k.icon}
-                      </div>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={onOpenSiteSettings}
+                          className="text-[11px] font-semibold px-3 py-1 rounded border border-white/30 bg-white/15 hover:bg-white/25 text-[var(--c-hero-ink)] cursor-pointer flex items-center gap-1 transition"
+                        >
+                          <Pencil className="w-3 h-3" /> Edit Sambutan
+                        </button>
+                      )}
                     </div>
-                    <p className="text-2xl sm:text-3xl font-extrabold tabular-nums tracking-tight">
-                      {k.value}
+
+                    <h2 className="text-3xl sm:text-[40px] lg:text-[46px] font-extrabold tracking-[-0.025em] leading-[1.1] text-[var(--c-hero-ink)] break-words">
+                      {heroTitleLead}
+                      {heroTitleAccent && (
+                        <>
+                          {' '}
+                          <span className="text-[var(--c-primary)]">{heroTitleAccent}</span>
+                        </>
+                      )}
+                    </h2>
+
+                    <p className="text-sm sm:text-[15px] text-[var(--c-hero-ink)]/85 leading-[1.7] max-w-xl whitespace-pre-wrap break-words">
+                      {state.site.heroDesc}
                     </p>
-                    <p className="text-[11px] theme-muted mt-1 break-words">{k.sub}</p>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        );
 
-      case 'progress': {
-        const cards: Record<string, { label: string; node: React.ReactNode }> = {
-          proker: {
-            label: 'Progres Proker',
-            node: (
-              <button
-                type="button"
-                onClick={() => {
-                  if (!arrangeMode) onNavigate('proker');
-                }}
-                className={`glass-card glass-card-hover p-4 sm:p-5 text-left space-y-2.5 w-full h-full ${
-                  arrangeMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider theme-muted">
-                    Progres &amp; Evaluasi Proker
-                  </span>
-                  <Briefcase className="w-4 h-4 text-[var(--c-secondary)]" />
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-xl font-extrabold tabular-nums">
-                    {prokerProgress.done}/{prokerProgress.total}
-                    <span className="text-xs font-semibold theme-muted ml-1.5">selesai</span>
-                  </p>
-                  {prokerProgress.avgEval ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700">
-                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                      {prokerProgress.avgEval}/5 ({prokerProgress.evalCount})
-                    </span>
-                  ) : (
-                    <span className="text-[11px] theme-muted">Belum dinilai</span>
-                  )}
-                </div>
-                <div className="h-2 rounded-full bg-black/8 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[var(--c-secondary)] transition-all"
-                    style={{ width: `${prokerProgress.pct}%` }}
-                  />
-                </div>
-              </button>
-            ),
-          },
-          attendance: {
-            label: 'Kehadiran RADEPT',
-            node: (
-              <button
-                type="button"
-                onClick={() => {
-                  if (!arrangeMode) onNavigate('absensi');
-                }}
-                className={`glass-card glass-card-hover p-4 sm:p-5 text-left space-y-2.5 w-full h-full ${
-                  arrangeMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider theme-muted">
-                    Kehadiran RADEPT
-                  </span>
-                  <ClipboardCheck className="w-4 h-4 text-emerald-700" />
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-xl font-extrabold tabular-nums">
-                    {attendanceProgress.pct !== null ? `${attendanceProgress.pct}%` : '—'}
-                    <span className="text-xs font-semibold theme-muted ml-1.5">hadir</span>
-                  </p>
-                  <span className="text-[11px] theme-muted tabular-nums">
-                    {attendanceProgress.meetings} rapat tercatat
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-black/8 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-emerald-500 transition-all"
-                    style={{ width: `${attendanceProgress.pct ?? 0}%` }}
-                  />
-                </div>
-              </button>
-            ),
-          },
-          birthday: {
-            label: 'Birthday & Wishwall',
-            node: (
-              <button
-                type="button"
-                onClick={() => {
-                  if (!arrangeMode) onNavigate('birthday');
-                }}
-                className={`glass-card glass-card-hover p-4 sm:p-5 text-left space-y-2.5 w-full h-full ${
-                  arrangeMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider theme-muted">
-                    Birthday &amp; Wishwall
-                  </span>
-                  <Cake className="w-4 h-4 text-fuchsia-700" />
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-xl font-extrabold tabular-nums">
-                    {birthdayProgress.posted}/{birthdayProgress.total}
-                    <span className="text-xs font-semibold theme-muted ml-1.5">terucap</span>
-                  </p>
-                  <span className="text-[11px] theme-muted tabular-nums">
-                    {birthdayProgress.wishwalls} wishwall · {birthdayProgress.withPhoto} foto
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-black/8 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-fuchsia-500 transition-all"
-                    style={{ width: `${birthdayProgress.pct}%` }}
-                  />
-                </div>
-              </button>
-            ),
-          },
-        };
-        return (
-          <div className="grid md:grid-cols-3 gap-4">
-            {progressOrder.map((id, idx) => {
-              const item = cards[id];
-              if (!item) return null;
-              return (
-                <div
-                  key={id}
-                  {...progressDrag.getDragProps(id, arrangeMode)}
-                  className={`flex flex-col gap-1.5 rounded-3xl ${cardDragStyle(
-                    progressDrag.draggedId === id,
-                    progressDrag.overId === id && progressDrag.draggedId !== id
-                  )}`}
-                >
-                  <SortableControlsBar
-                    label={item.label}
-                    index={idx}
-                    total={progressOrder.length}
-                    orientation="horizontal"
-                    visible={arrangeMode}
-                    onMove={(dir) => handleMoveSub('progress', id, dir)}
-                  />
-                  <div className="flex-1">{item.node}</div>
-                </div>
-              );
-            })}
-          </div>
-        );
-      }
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('proker')}
+                        className="px-5 py-2.5 rounded-lg btn-primary text-xs sm:text-sm font-extrabold flex items-center gap-2 cursor-pointer"
+                      >
+                        Lihat Program Kerja <ArrowRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('pengurus')}
+                        className="px-5 py-2.5 rounded-lg border border-white/30 bg-[var(--c-green)] hover:brightness-95 text-[var(--c-green-ink)] text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer transition"
+                      >
+                        Database Pengurus <ArrowRight className="w-4 h-4 text-[var(--c-primary)]" />
+                      </button>
+                    </div>
 
-      case 'spotlight': {
-        const cards: Record<string, { label: string; node: React.ReactNode }> = {
-          stnk: {
-            label: 'Pemenang STNK',
-            node: (
-              <div className="glass-card p-5 flex flex-col justify-between gap-4 h-full">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-xl btn-primary flex items-center justify-center">
-                        <Trophy className="w-4 h-4" />
+                    {/* Social Proof Avatar Row */}
+                    <div className="flex items-center gap-3.5 pt-2">
+                      <div className="flex -space-x-2.5">
+                        {state.members.slice(0, 4).map((m) => (
+                          <div
+                            key={m.id}
+                            className="rounded-full ring-2 ring-[var(--c-hero-bg)] overflow-hidden"
+                          >
+                            <MemberAvatar
+                              name={m.name}
+                              photoUrl={m.photoLink}
+                              sizeClass="w-8 h-8"
+                              textClass="text-[10px]"
+                              roundedClass="rounded-full"
+                            />
+                          </div>
+                        ))}
                       </div>
-                      <div>
-                        <h3 className="font-bold text-sm sm:text-base">Pemenang STNK Terbaru</h3>
-                        <p className="text-[11px] theme-muted">Apresiasi bulanan pengurus PDDK</p>
+                      <div className="text-xs leading-snug">
+                        <p className="font-bold text-[var(--c-primary)] flex items-center gap-1 tabular-nums">
+                          {state.members.length}+ Pengurus Aktif &amp; SC
+                        </p>
+                        <p className="text-[var(--c-hero-ink)]/80">
+                          Arsip terpadu periode {state.site.periodeBadge}
+                        </p>
                       </div>
                     </div>
+                  </div>
+
+                  {/* Right Summary Grid: 4 Solid White KPI Cards with Dynamic Top Stripes */}
+                  <div className="lg:col-span-5 grid grid-cols-2 gap-3.5 relative z-10">
                     <button
                       type="button"
-                      onClick={() => onNavigate('stnk')}
-                      className="text-xs font-bold text-[var(--c-secondary)] hover:underline cursor-pointer"
+                      onClick={() => onNavigate('proker')}
+                      className="glass-card glass-card-hover border-t-4 border-t-[var(--c-primary)] p-4 sm:p-5 text-left flex flex-col gap-3 cursor-pointer"
                     >
-                      Lihat Semua
+                      <div className="w-10 h-10 rounded-lg icon-tile-yellow flex items-center justify-center shrink-0">
+                        <Trophy className="w-5 h-5" />
+                      </div>
+                      <div className="leading-tight">
+                        <p className="text-xl sm:text-2xl font-extrabold text-[var(--c-text)] tabular-nums">
+                          {prokerProgress.done}/{prokerProgress.total}
+                        </p>
+                        <p className="text-[11px] font-semibold theme-muted mt-1">
+                          Proker Terlaksana
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('pengurus')}
+                      className="glass-card glass-card-hover border-t-4 border-t-[var(--c-secondary)] p-4 sm:p-5 text-left flex flex-col gap-3 cursor-pointer"
+                    >
+                      <div className="w-10 h-10 rounded-lg icon-tile-lavender flex items-center justify-center shrink-0">
+                        <Users className="w-5 h-5" />
+                      </div>
+                      <div className="leading-tight">
+                        <p className="text-xl sm:text-2xl font-extrabold text-[var(--c-secondary)] tabular-nums">
+                          {state.members.length}+
+                        </p>
+                        <p className="text-[11px] font-semibold theme-muted mt-1">
+                          Total Anggota
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('absensi')}
+                      className="glass-card glass-card-hover border-t-4 border-t-[var(--c-green)] p-4 sm:p-5 text-left flex flex-col gap-3 cursor-pointer"
+                    >
+                      <div className="w-10 h-10 rounded-lg icon-tile-sage flex items-center justify-center shrink-0">
+                        <ClipboardCheck className="w-5 h-5" />
+                      </div>
+                      <div className="leading-tight">
+                        <p className="text-xl sm:text-2xl font-extrabold text-[var(--c-green)] tabular-nums">
+                          {attendanceProgress.pct !== null ? `${attendanceProgress.pct}%` : '—'}
+                        </p>
+                        <p className="text-[11px] font-semibold theme-muted mt-1">
+                          Kehadiran RADEPT
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('surat')}
+                      className="glass-card glass-card-hover border-t-4 border-t-[var(--c-secondary)] p-4 sm:p-5 text-left flex flex-col gap-3 cursor-pointer"
+                    >
+                      <div className="w-10 h-10 rounded-lg icon-tile-lavender flex items-center justify-center shrink-0">
+                        <Mail className="w-5 h-5" />
+                      </div>
+                      <div className="leading-tight">
+                        <p className="text-xl sm:text-2xl font-extrabold text-[var(--c-secondary)] tabular-nums">
+                          {state.letters.length}
+                        </p>
+                        <p className="text-[11px] font-semibold theme-muted mt-1">
+                          Surat Tercatat
+                        </p>
+                      </div>
                     </button>
                   </div>
-
-                  {latestStnk ? (
-                    <div className="flex items-center gap-3.5 p-3.5 rounded-2xl border theme-border bg-black/[0.02]">
-                      <MemberAvatar
-                        name={latestStnk.winnerName}
-                        photoUrl={latestStnk.photoUrl}
-                        sizeClass="w-16 h-16"
-                        textClass="text-xl"
-                      />
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-[var(--c-primary)]/50">
-                            {MONTH_NAMES[(latestStnk.month || 1) - 1]} {latestStnk.year}
-                          </span>
-                          {latestStnk.score && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--c-secondary)]/18 text-[var(--c-secondary)]">
-                              Skor: {latestStnk.score}
-                            </span>
-                          )}
-                        </div>
-                        <p className="font-extrabold text-sm sm:text-base break-words">
-                          {latestStnk.winnerName}
-                        </p>
-                        <p className="text-[11px] theme-muted break-words">
-                          {latestStnk.reason || latestStnk.role || 'Pengurus terbaik bulan ini.'}
-                        </p>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="p-4 rounded-2xl border border-dashed theme-border text-center space-y-1.5">
-                      <p className="text-xs font-bold">Belum ada pemenang STNK yang dicatat</p>
-                      <p className="text-[11px] theme-muted">
-                        Tambahkan pemenang bulanan lengkap dengan foto &amp; link transparansi penilaian.
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('stnk')}
-                    className="px-3.5 py-2 rounded-xl btn-secondary text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Trophy className="w-3.5 h-3.5" /> Buka Menu STNK
-                  </button>
-                  {state.stnkTransparencyUrl && (
-                    <a
-                      href={safeUrl(state.stnkTransparencyUrl)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3.5 py-2 rounded-xl border theme-border hover:bg-black/5 text-xs font-semibold flex items-center gap-1.5"
-                    >
-                      <FileSpreadsheet className="w-3.5 h-3.5" /> Transparansi Nilai{' '}
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  )}
                 </div>
               </div>
-            ),
-          },
-          dept: {
-            label: 'Timeline Departemen',
-            node: (
-              <div className="glass-card p-5 space-y-3.5 h-full">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-[var(--c-secondary)]/18 text-[var(--c-secondary)] flex items-center justify-center">
-                      <CalendarCheck2 className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-sm sm:text-base">Timeline Departemen Terdekat</h3>
-                      <p className="text-[11px] theme-muted">Tersinkron dengan Proker &amp; Panitia</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('kalender-dept')}
-                    className="text-xs font-bold text-[var(--c-secondary)] hover:underline cursor-pointer"
-                  >
-                    Buka Kalender
-                  </button>
-                </div>
+            </section>
 
-                <div className="space-y-2">
-                  {upcomingDeptEvents.length > 0 ? (
-                    upcomingDeptEvents.map((ev) => (
-                      <div
-                        key={ev.id}
-                        className="flex items-center justify-between gap-3 p-2.5 rounded-xl border theme-border bg-black/[0.02]"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${deptCategoryTone(
-                                ev.category
-                              )}`}
-                            >
-                              {ev.category}
-                            </span>
-                            <p className="font-semibold text-xs truncate">{ev.title}</p>
-                          </div>
-                          {(ev.pj || ev.location) && (
-                            <p className="text-[10px] theme-muted truncate mt-0.5">
-                              {[ev.pj && `PJ: ${ev.pj}`, ev.location].filter(Boolean).join(' · ')}
-                            </p>
-                          )}
-                        </div>
-                        <span className="text-[11px] font-mono font-semibold theme-muted shrink-0">
-                          {formatTimelineLabel(ev.startDate, ev.endDate) || ev.startDate}
-                        </span>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="p-4 rounded-2xl border border-dashed theme-border text-center text-xs theme-muted">
-                      Belum ada agenda departemen mendatang. Tambahkan lewat Kalender Departemen atau Program Kerja.
-                    </div>
-                  )}
-
-                  {nextHoliday && (
-                    <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-rose-500/[0.07] border border-rose-500/20 text-xs">
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-bold uppercase text-rose-700">
-                          Libur Nasional Terdekat
-                        </p>
-                        <p className="font-semibold truncate">{nextHoliday.name}</p>
-                      </div>
-                      <span className="text-[11px] font-mono font-bold text-rose-700 shrink-0">
-                        {nextHoliday.date}
+            {/* Solid Crisp Overlap Strip — Announcement (Full Text Visible) */}
+            <div className="max-w-[1260px] mx-auto px-4 sm:px-6 lg:px-8 -mt-7 relative z-20">
+              <div className="glass-card px-5 sm:px-6 py-4 border-l-[5px] border-l-[var(--c-primary)] border-[var(--c-border-strong)]">
+                {state.site.announcement?.trim() ? (
+                  <div className="flex items-start sm:items-center justify-between gap-4">
+                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                      <span className="w-9 h-9 rounded-lg futura-circle-primary flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                        <Sparkles className="w-4 h-4" />
                       </span>
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[var(--c-secondary)]">
+                          Pengumuman Departemen
+                        </p>
+                        <p className="text-xs sm:text-[13.5px] font-semibold text-[var(--c-text)] whitespace-pre-wrap break-words leading-relaxed">
+                          {state.site.announcement}
+                        </p>
+                      </div>
                     </div>
-                  )}
-                </div>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={onOpenSiteSettings}
+                        className="text-[11px] font-bold px-3 py-1.5 rounded-lg border border-[var(--c-border-strong)] bg-black/[0.03] hover:bg-black/[0.08] text-[var(--c-text)] shrink-0 cursor-pointer flex items-center gap-1 transition"
+                      >
+                        <Pencil className="w-3 h-3" /> Edit
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
+                    {['Program Kerja', 'Kalender Dept', 'Kalender Akademik', 'Struktur Panitia', 'Letter Tracker', 'Fams Birthday'].map((label) => (
+                      <p key={label} className="text-xs font-extrabold tracking-tight text-[var(--c-text)]">
+                        {label}
+                      </p>
+                    ))}
+                  </div>
+                )}
               </div>
-            ),
-          },
-        };
-        return (
-          <div className="grid lg:grid-cols-2 gap-4">
-            {spotlightOrder.map((id, idx) => {
-              const item = cards[id];
-              if (!item) return null;
-              return (
-                <div
-                  key={id}
-                  {...spotlightDrag.getDragProps(id, arrangeMode)}
-                  className={`flex flex-col gap-1.5 rounded-3xl ${cardDragStyle(
-                    spotlightDrag.draggedId === id,
-                    spotlightDrag.overId === id && spotlightDrag.draggedId !== id
-                  )}`}
-                >
-                  <SortableControlsBar
-                    label={item.label}
-                    index={idx}
-                    total={spotlightOrder.length}
-                    orientation="horizontal"
-                    visible={arrangeMode}
-                    onMove={(dir) => handleMoveSub('spotlight', id, dir)}
-                  />
-                  <div className="flex-1">{item.node}</div>
-                </div>
-              );
-            })}
+            </div>
           </div>
         );
       }
 
       case 'shortcuts':
         return (
-          <div className="glass-card p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-bold text-sm">Akses Cepat Departemen</h3>
-              <span className="text-[11px] theme-muted">
-                {arrangeMode ? 'Geser kotak akses cepat' : 'Tekan Ctrl+K untuk cari cepat'}
-              </span>
+          <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="flex items-center justify-center gap-4">
+              <span className="hidden sm:block flex-1 max-w-28 futura-section-rule" />
+              <div className="text-center">
+                <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--c-text)]">
+                  Akses Cepat Departemen
+                </h3>
+                {arrangeMode && (
+                  <p className="text-[11px] theme-muted mt-0.5">
+                    Geser kotak untuk mengatur ulang urutan
+                  </p>
+                )}
+              </div>
+              <span className="hidden sm:block flex-1 max-w-28 futura-section-rule" />
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
               {shortcutOrder.map((id, idx) => {
                 const tile = shortcutItems[id];
                 if (!tile) return null;
@@ -916,7 +680,7 @@ export function DashboardView({
                   <div
                     key={id}
                     {...shortcutDrag.getDragProps(id, arrangeMode)}
-                    className={`flex flex-col gap-1 rounded-2xl ${cardDragStyle(
+                    className={`flex flex-col gap-1.5 rounded-2xl ${cardDragStyle(
                       shortcutDrag.draggedId === id,
                       shortcutDrag.overId === id && shortcutDrag.draggedId !== id
                     )}`}
@@ -933,53 +697,557 @@ export function DashboardView({
                       onClick={() => {
                         if (!arrangeMode) onNavigate(tile.id);
                       }}
-                      className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl border theme-border bg-black/[0.02] hover:bg-[var(--c-primary)]/25 transition text-center w-full flex-1 ${
+                      className={`group glass-card glass-card-hover p-5 flex flex-col items-center text-center gap-3 w-full flex-1 bg-white ${
                         arrangeMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
                       }`}
                     >
-                      <div className="w-8 h-8 rounded-xl bg-black/[0.06] flex items-center justify-center">
+                      <div
+                        className={`w-14 h-14 rounded-full flex items-center justify-center transition-transform duration-200 group-hover:scale-105 ${
+                          idx % 2 === 0 ? 'futura-circle-secondary' : 'futura-circle-primary'
+                        }`}
+                      >
                         {tile.icon}
                       </div>
-                      <span className="text-[11px] font-bold leading-tight">{tile.label}</span>
+                      <div className="space-y-1">
+                        <p className="text-[13px] font-extrabold leading-tight text-[var(--c-text)]">
+                          {tile.label}
+                        </p>
+                        <p className="text-[11px] theme-muted leading-snug">
+                          {tile.desc}
+                        </p>
+                      </div>
                     </button>
                   </div>
                 );
               })}
             </div>
-          </div>
+          </section>
         );
 
-      case 'lower': {
-        const cards: Record<string, { label: string; node: React.ReactNode }> = {
-          guides: {
-            label: 'Panduan Adminkeu',
-            node: (
-              <div className="glass-card p-5 space-y-3.5 h-full">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-bold text-sm sm:text-base">Panduan Resmi Adminkeu TC</h3>
-                    <p className="text-xs theme-muted">Akses cepat SOP administrasi & keuangan</p>
+      case 'prokers':
+        return (
+          <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+                  Program Kerja
+                </h3>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { key: 'all', label: 'Semua' },
+                    { key: 'Triwulan', label: 'Triwulan' },
+                    { key: 'Bulanan', label: 'Rutin' },
+                    { key: 'selesai', label: 'Selesai' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setProkerFilter(tab.key as typeof prokerFilter)}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition whitespace-nowrap border ${
+                        prokerFilter === tab.key
+                          ? 'bg-[var(--c-green)] text-[var(--c-primary)] border-black/20'
+                          : 'bg-[var(--c-surface-hex)] border-[var(--c-border-strong)] text-[var(--c-text)] hover:border-[var(--c-secondary)]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('proker')}
+                className="text-xs font-extrabold text-[#162311] hover:text-[#6E4BD6] flex items-center gap-1 cursor-pointer whitespace-nowrap transition"
+              >
+                Lihat Semua <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {filteredProkers.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {filteredProkers.map((p, idx) => (
+                  <div
+                    key={p.id}
+                    className="group glass-card glass-card-hover overflow-hidden flex flex-col justify-between bg-white"
+                  >
+                    <div>
+                      <ProkerShowcaseThumb proker={p} index={idx} />
+                      <div className="p-4 space-y-2">
+                        <h4 className="font-extrabold text-sm leading-snug text-[#162311] line-clamp-2 min-h-[2.5rem]">
+                          {p.fullName || p.name}
+                        </h4>
+                        <div className="flex items-center justify-between gap-2 text-[11px] theme-muted">
+                          <span className="truncate font-semibold">
+                            {p.date || p.quarter || p.category}
+                          </span>
+                          {p.evaluation?.score ? (
+                            <span className="inline-flex items-center gap-1 font-bold text-amber-700 shrink-0 tabular-nums">
+                              <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
+                              {p.evaluation.score}/5
+                            </span>
+                          ) : (
+                            <span className="shrink-0 font-semibold text-[#6E4BD6]">
+                              {p.status || 'Terjadwal'}
+                            </span>
+                          )}
+                        </div>
+                        {p.pj && (
+                          <p className="text-[11px] theme-muted truncate">
+                            PJ: <span className="font-semibold text-[#162311]">{p.pj}</span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="px-4 pb-4">
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('proker')}
+                        className="w-full py-2.5 rounded-xl btn-primary text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        Buka Proker <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
+                ))}
+              </div>
+            ) : (
+              <div className="glass-card p-8 text-center space-y-2">
+                <p className="font-bold text-sm">Belum ada program kerja pada kategori ini.</p>
+                <button
+                  type="button"
+                  onClick={() => setProkerFilter('all')}
+                  className="text-xs font-bold text-[#6E4BD6] hover:underline cursor-pointer"
+                >
+                  Tampilkan semua program kerja
+                </button>
+              </div>
+            )}
+          </section>
+        );
+
+      case 'stats':
+        if (!state.site.showQuickStats) return null;
+        return (
+          <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="futura-dark-ribbon rounded-2xl px-6 sm:px-10 py-7">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8 lg:divide-x lg:divide-white/20">
+                {kpiOrder.map((id, idx) => {
+                  const k = kpiItems[id];
+                  if (!k) return null;
+                  const tileClass =
+                    idx % 3 === 0
+                      ? 'bg-[var(--c-primary)] text-[var(--c-primary-ink)] border border-black/15'
+                      : idx % 3 === 1
+                      ? 'bg-[var(--c-secondary)] text-[var(--c-secondary-ink)] border border-white/25'
+                      : 'bg-[var(--c-green)] text-[var(--c-green-ink)] border border-white/25';
+                  return (
+                    <div
+                      key={id}
+                      {...kpiDrag.getDragProps(id, arrangeMode)}
+                      className={`flex flex-col gap-1.5 rounded-xl ${idx > 0 ? 'lg:pl-8' : ''} ${cardDragStyle(
+                        kpiDrag.draggedId === id,
+                        kpiDrag.overId === id && kpiDrag.draggedId !== id
+                      )}`}
+                    >
+                      <SortableControlsBar
+                        label={k.label}
+                        index={idx}
+                        total={kpiOrder.length}
+                        orientation="horizontal"
+                        visible={arrangeMode}
+                        onMove={(dir) => handleMoveSub('kpi', id, dir)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!arrangeMode) onNavigate(k.view);
+                        }}
+                        className={`flex items-center gap-4 text-left group ${
+                          arrangeMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                        }`}
+                      >
+                        <div
+                          className={`w-12 h-12 rounded-lg flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${tileClass}`}
+                        >
+                          {k.icon}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-2xl sm:text-3xl font-extrabold tabular-nums tracking-tight leading-none text-[var(--c-primary)]">
+                            {k.value}
+                            {k.suffix || ''}
+                          </p>
+                          <p className="text-xs font-semibold text-[var(--c-nav-ink)] mt-1.5 truncate">
+                            {k.label}
+                          </p>
+                        </div>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        );
+
+      case 'slideshow':
+        return (
+          <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+            <TcHeroSlideshow
+              slides={state.site.heroSlides || []}
+              isAdmin={isAdmin}
+              onOpenManager={onOpenSlideManager}
+              onNavigate={onNavigate}
+            />
+          </section>
+        );
+
+      case 'progress': {
+        const cards: Record<string, { label: string; node: React.ReactNode }> = {
+          proker: {
+            label: 'Progres Proker',
+            node: (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!arrangeMode) onNavigate('proker');
+                }}
+                className={`glass-card glass-card-hover p-5 text-left flex flex-col justify-between gap-3 w-full h-full bg-white ${
+                  arrangeMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                }`}
+              >
+                <div className="space-y-2.5 w-full">
+                  <div className="w-10 h-10 rounded-xl icon-tile-lavender flex items-center justify-center">
+                    <Briefcase className="w-5 h-5" />
+                  </div>
+                  <p className="text-xs font-extrabold uppercase tracking-[0.06em] theme-muted">
+                    Progres &amp; Evaluasi
+                  </p>
+                  <p className="text-2xl font-extrabold tabular-nums text-[#162311]">
+                    {prokerProgress.done}/{prokerProgress.total}
+                    <span className="text-xs font-semibold theme-muted ml-1">selesai</span>
+                  </p>
+                </div>
+                <div className="space-y-1.5 w-full">
+                  <div className="h-2 rounded-full bg-black/[0.08] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#A88AED] transition-all"
+                      style={{ width: `${prokerProgress.pct}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] font-semibold theme-muted tabular-nums">
+                    {prokerProgress.avgEval
+                      ? `Rata-rata nilai ${prokerProgress.avgEval}/5`
+                      : 'Belum ada penilaian'}
+                  </p>
+                </div>
+              </button>
+            ),
+          },
+          attendance: {
+            label: 'Kehadiran RADEPT',
+            node: (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!arrangeMode) onNavigate('absensi');
+                }}
+                className={`glass-card glass-card-hover p-5 text-left flex flex-col justify-between gap-3 w-full h-full bg-white ${
+                  arrangeMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                }`}
+              >
+                <div className="space-y-2.5 w-full">
+                  <div className="w-10 h-10 rounded-xl icon-tile-sage flex items-center justify-center">
+                    <ClipboardCheck className="w-5 h-5" />
+                  </div>
+                  <p className="text-xs font-extrabold uppercase tracking-[0.06em] theme-muted">
+                    Kehadiran RADEPT
+                  </p>
+                  <p className="text-2xl font-extrabold tabular-nums text-[#162311]">
+                    {attendanceProgress.pct !== null ? `${attendanceProgress.pct}%` : '—'}
+                    <span className="text-xs font-semibold theme-muted ml-1">hadir</span>
+                  </p>
+                </div>
+                <div className="space-y-1.5 w-full">
+                  <div className="h-2 rounded-full bg-black/[0.08] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#CBD83B] transition-all"
+                      style={{ width: `${attendanceProgress.pct ?? 0}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] font-semibold theme-muted tabular-nums">
+                    {attendanceProgress.meetings} rapat tercatat
+                  </p>
+                </div>
+              </button>
+            ),
+          },
+          birthday: {
+            label: 'Birthday & Wishwall',
+            node: (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!arrangeMode) onNavigate('birthday');
+                }}
+                className={`glass-card glass-card-hover p-5 text-left flex flex-col justify-between gap-3 w-full h-full bg-white ${
+                  arrangeMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                }`}
+              >
+                <div className="space-y-2.5 w-full">
+                  <div className="w-10 h-10 rounded-xl icon-tile-lavender flex items-center justify-center">
+                    <Cake className="w-5 h-5" />
+                  </div>
+                  <p className="text-xs font-extrabold uppercase tracking-[0.06em] theme-muted">
+                    Birthday &amp; Wishwall
+                  </p>
+                  <p className="text-2xl font-extrabold tabular-nums text-[#162311]">
+                    {birthdayProgress.posted}/{birthdayProgress.total}
+                    <span className="text-xs font-semibold theme-muted ml-1">terucap</span>
+                  </p>
+                </div>
+                <div className="space-y-1.5 w-full">
+                  <div className="h-2 rounded-full bg-black/[0.08] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#A88AED] transition-all"
+                      style={{ width: `${birthdayProgress.pct}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] font-semibold theme-muted tabular-nums">
+                    {birthdayProgress.wishwalls} wishwall · {birthdayProgress.withPhoto} foto
+                  </p>
+                </div>
+              </button>
+            ),
+          },
+          'upcoming-bday': {
+            label: 'Ulang Tahun Terdekat',
+            node: (
+              <div className="glass-card p-5 flex flex-col justify-between h-full bg-white">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-[#162311]">
+                      Ultah Terdekat
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('birthday')}
+                      className="text-[11px] font-bold text-[#6E4BD6] hover:underline cursor-pointer"
+                    >
+                      Semua
+                    </button>
+                  </div>
+                  <div className="divide-y divide-black/[0.06]">
+                    {upcomingBirthdays.map((m) => (
+                      <div key={m.id} className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <MemberAvatar
+                            name={m.name}
+                            photoUrl={m.photoLink}
+                            sizeClass="w-8 h-8"
+                            textClass="text-[10px]"
+                            roundedClass="rounded-lg"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-bold text-xs truncate">{m.name}</p>
+                            <p className="text-[10px] theme-muted truncate">{m.birthday}</p>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[10px] font-bold shrink-0 tabular-nums ${
+                            m.daysLeft === 0
+                              ? 'text-[#BA0001]'
+                              : m.daysLeft <= 14
+                              ? 'text-[#6E4BD6]'
+                              : 'theme-muted'
+                          }`}
+                        >
+                          {m.daysLeft === 0 ? 'Hari Ini!' : `${m.daysLeft}h`}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ),
+          },
+        };
+
+        return (
+          <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="flex items-center justify-center gap-4">
+              <span className="hidden sm:block flex-1 max-w-28 futura-section-rule" />
+              <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--c-text)] text-center">
+                Progres &amp; Agenda Departemen
+              </h3>
+              <span className="hidden sm:block flex-1 max-w-28 futura-section-rule" />
+            </div>
+
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+              <div className="xl:col-span-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {progressOrder.map((id, idx) => {
+                  const item = cards[id];
+                  if (!item) return null;
+                  return (
+                    <div
+                      key={id}
+                      {...progressDrag.getDragProps(id, arrangeMode)}
+                      className={`flex flex-col gap-1.5 rounded-3xl ${cardDragStyle(
+                        progressDrag.draggedId === id,
+                        progressDrag.overId === id && progressDrag.draggedId !== id
+                      )}`}
+                    >
+                      <SortableControlsBar
+                        label={item.label}
+                        index={idx}
+                        total={progressOrder.length}
+                        orientation="horizontal"
+                        visible={arrangeMode}
+                        onMove={(dir) => handleMoveSub('progress', id, dir)}
+                      />
+                      <div className="flex-1">{item.node}</div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Solid Dynamic Accent CTA Card on the Right */}
+              <div className="xl:col-span-3 futura-dark-card rounded-2xl p-6 flex flex-col justify-between gap-4">
+                <div className="space-y-2 text-center">
+                  <h4 className="text-lg font-extrabold leading-snug text-[var(--c-hero-ink)]">
+                    Siap Kelola <span className="text-[var(--c-primary)]">Periode {state.site.periodeBadge}?</span>
+                  </h4>
+                  <p className="text-xs text-[var(--c-hero-ink)]/82 leading-relaxed">
+                    Pantau timeline departemen, jadwal akademik IPB, dan dokumen penting dari satu dashboard.
+                  </p>
+                </div>
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('kalender-dept')}
+                    className="w-full py-2.5 px-4 rounded-lg btn-primary text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    Buka Kalender Dept <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => onNavigate('arsip')}
-                    className="text-xs font-bold text-[var(--c-secondary)] hover:underline cursor-pointer"
+                    className="w-full py-2.5 px-4 rounded-lg border border-white/25 bg-[var(--c-green)] hover:brightness-95 text-[var(--c-green-ink)] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition"
                   >
-                    Arsip Lengkap
+                    <Archive className="w-3.5 h-3.5 text-[var(--c-primary)]" /> Arsip Periode Lalu
                   </button>
                 </div>
+              </div>
+            </div>
+          </section>
+        );
+      }
+
+      case 'lower': {
+        const cards: Record<string, { label: string; spanClass: string; node: React.ReactNode }> = {
+          stnk: {
+            label: 'Pemenang STNK',
+            spanClass: 'lg:col-span-4',
+            node: (
+              <div className="glass-card p-6 flex flex-col justify-between gap-4 h-full bg-white">
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-extrabold text-base tracking-tight">Pemenang STNK</h3>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('stnk')}
+                      className="text-xs font-bold text-[#6E4BD6] hover:underline cursor-pointer"
+                    >
+                      Lihat Semua →
+                    </button>
+                  </div>
+
+                  {latestStnk ? (
+                    <div className="flex items-start gap-3.5">
+                      <MemberAvatar
+                        name={latestStnk.winnerName}
+                        photoUrl={latestStnk.photoUrl}
+                        sizeClass="w-16 h-16"
+                        textClass="text-xl"
+                        roundedClass="rounded-full"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center gap-1 text-amber-500">
+                          <Star className="w-3.5 h-3.5 fill-amber-400" />
+                          <Star className="w-3.5 h-3.5 fill-amber-400" />
+                          <Star className="w-3.5 h-3.5 fill-amber-400" />
+                          <Star className="w-3.5 h-3.5 fill-amber-400" />
+                          <Star className="w-3.5 h-3.5 fill-amber-400" />
+                          {latestStnk.score && (
+                            <span className="text-[11px] font-bold text-[#162311] ml-1 tabular-nums">
+                              {latestStnk.score}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs theme-muted leading-relaxed break-words italic">
+                          &ldquo;{latestStnk.reason || latestStnk.role || 'Pengurus terbaik dengan dedikasi luar biasa bulan ini.'}&rdquo;
+                        </p>
+                        <div>
+                          <p className="font-extrabold text-sm text-[#162311]">{latestStnk.winnerName}</p>
+                          <p className="text-[11px] theme-muted">
+                            {MONTH_NAMES[(latestStnk.month || 1) - 1]} {latestStnk.year}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-5 rounded-2xl border border-dashed theme-border text-center space-y-1">
+                      <p className="text-xs font-bold">Belum ada pemenang STNK</p>
+                      <p className="text-[11px] theme-muted">
+                        Catat apresiasi bulanan pengurus lengkap dengan foto &amp; nilai.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {state.stnkTransparencyUrl && (
+                  <a
+                    href={safeUrl(state.stnkTransparencyUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#162311] hover:text-[#6E4BD6] transition"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" /> Transparansi Nilai{' '}
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+            ),
+          },
+          resources: {
+            label: 'Panduan & Timeline',
+            spanClass: 'lg:col-span-5',
+            node: (
+              <div className="glass-card p-6 space-y-4 h-full bg-white">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-extrabold text-base tracking-tight">
+                    Panduan &amp; Timeline Terdekat
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('kalender-dept')}
+                    className="text-xs font-bold text-[#6E4BD6] hover:underline cursor-pointer"
+                  >
+                    Lihat Semua →
+                  </button>
+                </div>
+
                 <div className="space-y-2.5">
-                  {state.guides.map((g) => (
+                  {state.guides.slice(0, 2).map((g) => (
                     <div
                       key={g.id}
-                      className="p-3.5 rounded-2xl border theme-border bg-black/[0.02] flex items-center justify-between gap-3"
+                      className="p-3 rounded-lg border border-[#D2CEE0] bg-[#F4F2FA] flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[var(--c-primary)]/40 inline-block mb-1">
+                        <p className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-[#6E4BD6]">
                           {g.tag}
-                        </span>
-                        <p className="font-bold text-xs sm:text-sm break-words">{g.title}</p>
-                        <p className="text-[11px] theme-muted break-words">{g.desc}</p>
+                        </p>
+                        <p className="font-bold text-xs sm:text-[13px] truncate">{g.title}</p>
+                        <p className="text-[11px] theme-muted truncate">{g.desc}</p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
@@ -988,7 +1256,7 @@ export function DashboardView({
                             const ok = await copyToClipboard(g.url);
                             onToast(ok ? 'Tautan panduan disalin!' : 'Gagal menyalin tautan.', ok ? 'success' : 'error');
                           }}
-                          className="p-2 rounded-xl border theme-border hover:bg-black/5 cursor-pointer"
+                          className="p-1.5 rounded-lg border theme-border bg-white hover:bg-black/5 cursor-pointer"
                           title="Salin tautan"
                         >
                           <Copy className="w-3.5 h-3.5" />
@@ -998,7 +1266,7 @@ export function DashboardView({
                             href={safeUrl(g.url)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3 py-2 rounded-xl btn-primary text-xs font-bold flex items-center gap-1"
+                            className="px-2.5 py-1.5 rounded-lg btn-primary text-[11px] font-extrabold flex items-center gap-1"
                           >
                             Buka <ExternalLink className="w-3 h-3" />
                           </a>
@@ -1006,76 +1274,99 @@ export function DashboardView({
                       </div>
                     </div>
                   ))}
+
+                  {upcomingDeptEvents.length > 0 && (
+                    <div className="pt-2 border-t theme-border space-y-1.5">
+                      {upcomingDeptEvents.map((ev) => (
+                        <div key={ev.id} className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold truncate">{ev.title}</span>
+                          <span className="text-[11px] font-mono theme-muted shrink-0 tabular-nums">
+                            {formatTimelineLabel(ev.startDate, ev.endDate) || ev.startDate}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {nextHoliday && (
+                    <div className="flex items-center justify-between gap-2 text-[11px] pt-2 border-t theme-border text-[#BA0001] font-semibold">
+                      <span className="truncate">Libur: {nextHoliday.name}</span>
+                      <span className="font-mono shrink-0 tabular-nums">{nextHoliday.date}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             ),
           },
-          calendar: {
-            label: 'Sorotan Kalender',
+          'quick-search': {
+            label: 'Cari Cepat & Notulensi',
+            spanClass: 'lg:col-span-3',
             node: (
-              <div className="glass-card p-5 space-y-3.5 h-full">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-bold text-sm sm:text-base">
-                      Sorotan Kalender · {activeSemester?.name || '-'}
-                    </h3>
-                    <p className="text-xs theme-muted">Jadwal penting akademik IPB University</p>
-                  </div>
+              <div className="futura-dark-card rounded-2xl p-6 flex flex-col justify-between gap-4 h-full">
+                <div className="space-y-2">
+                  <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[var(--c-primary)]">
+                    Akses Kilat
+                  </p>
+                  <h3 className="text-lg font-extrabold text-[var(--c-hero-ink)] leading-snug">
+                    Cari Dokumen &amp; Arsip
+                  </h3>
+                  <p className="text-xs text-[var(--c-hero-ink)]/82 leading-relaxed">
+                    Temukan proker, nama pengurus, nomor surat, atau notulensi rapat dalam hitungan detik.
+                  </p>
+                </div>
+                <div className="space-y-2.5">
                   <button
                     type="button"
-                    onClick={() => onNavigate('kalender')}
-                    className="text-xs font-bold text-[var(--c-secondary)] hover:underline cursor-pointer"
+                    onClick={() => onOpenSearch?.()}
+                    className="w-full py-2.5 px-3.5 rounded-lg bg-white/15 border border-white/25 hover:bg-white/22 text-xs font-semibold text-[var(--c-hero-ink)] flex items-center justify-between cursor-pointer transition"
                   >
-                    Buka Kalender
+                    <span className="flex items-center gap-2 text-[var(--c-hero-ink)]/90">
+                      <Search className="w-3.5 h-3.5 text-[var(--c-primary)]" /> Cari cepat...
+                    </span>
+                    <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/25 text-[var(--c-primary)] border border-white/20">Ctrl+K</kbd>
                   </button>
-                </div>
-                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                  {(activeSemester?.events || []).slice(0, 6).map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="flex items-center justify-between gap-3 p-3 rounded-xl border theme-border bg-black/[0.02]"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-xs truncate">{ev.title}</p>
-                        <p className="text-[11px] theme-muted">{ev.category}</p>
-                      </div>
-                      <span className="text-[11px] font-mono font-semibold theme-muted text-right shrink-0">
-                        {ev.date}
-                      </span>
-                    </div>
-                  ))}
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('notulensi')}
+                    className="w-full py-2.5 px-4 rounded-lg btn-primary text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5" /> Buka Notulensi Rapat
+                  </button>
                 </div>
               </div>
             ),
           },
         };
+
         return (
-          <div className="grid lg:grid-cols-2 gap-4">
-            {lowerOrder.map((id, idx) => {
-              const item = cards[id];
-              if (!item) return null;
-              return (
-                <div
-                  key={id}
-                  {...lowerDrag.getDragProps(id, arrangeMode)}
-                  className={`flex flex-col gap-1.5 rounded-3xl ${cardDragStyle(
-                    lowerDrag.draggedId === id,
-                    lowerDrag.overId === id && lowerDrag.draggedId !== id
-                  )}`}
-                >
-                  <SortableControlsBar
-                    label={item.label}
-                    index={idx}
-                    total={lowerOrder.length}
-                    orientation="horizontal"
-                    visible={arrangeMode}
-                    onMove={(dir) => handleMoveSub('lower', id, dir)}
-                  />
-                  <div className="flex-1">{item.node}</div>
-                </div>
-              );
-            })}
-          </div>
+          <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              {lowerOrder.map((id, idx) => {
+                const item = cards[id];
+                if (!item) return null;
+                return (
+                  <div
+                    key={id}
+                    {...lowerDrag.getDragProps(id, arrangeMode)}
+                    className={`${item.spanClass} flex flex-col gap-1.5 rounded-3xl ${cardDragStyle(
+                      lowerDrag.draggedId === id,
+                      lowerDrag.overId === id && lowerDrag.draggedId !== id
+                    )}`}
+                  >
+                    <SortableControlsBar
+                      label={item.label}
+                      index={idx}
+                      total={lowerOrder.length}
+                      orientation="horizontal"
+                      visible={arrangeMode}
+                      onMove={(dir) => handleMoveSub('lower', id, dir)}
+                    />
+                    <div className="flex-1">{item.node}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         );
       }
 
@@ -1085,63 +1376,45 @@ export function DashboardView({
   };
 
   return (
-    <div className="space-y-5 animate-in">
-      {state.site.announcement?.trim() && (
-        <div className="glass-card px-5 py-3.5 flex items-start sm:items-center justify-between gap-3 border-l-4 border-l-[var(--c-accent)]">
-          <div className="flex items-start sm:items-center gap-2.5 text-xs sm:text-sm font-medium min-w-0 flex-1">
-            <Sparkles className="w-4 h-4 text-[var(--c-accent)] shrink-0 mt-0.5 sm:mt-0" />
-            <p className="whitespace-pre-wrap break-words leading-relaxed">
-              {state.site.announcement}
-            </p>
-          </div>
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={onOpenSiteSettings}
-              className="text-[11px] font-semibold px-2.5 py-1 rounded-lg border theme-border hover:bg-black/5 shrink-0 cursor-pointer flex items-center gap-1"
-            >
-              <Pencil className="w-3 h-3" /> Edit
-            </button>
-          )}
-        </div>
-      )}
-
+    <div className="space-y-10 sm:space-y-12 pb-6 animate-in">
       {/* Reorder Controls Toolbar (Admin Only) */}
       {canArrange && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[11px] theme-muted">
-            {arrangeMode
-              ? 'Mode Atur aktif: geser (drag) atau klik panah untuk memindahkan semua kotak (tersimpan ke semua pengunjung).'
-              : ''}
-          </p>
-          <div className="flex flex-wrap items-center gap-2 ml-auto">
-            {(arrangeMode || isCustomLayout) && (
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 -mb-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] theme-muted font-medium">
+              {arrangeMode
+                ? 'Mode Atur aktif: geser (drag) atau klik panah untuk memindahkan semua kotak (tersimpan ke semua pengunjung).'
+                : ''}
+            </p>
+            <div className="flex flex-wrap items-center gap-2 ml-auto">
+              {(arrangeMode || isCustomLayout) && (
+                <button
+                  type="button"
+                  onClick={handleResetLayout}
+                  className="px-3 py-1.5 rounded-xl border theme-border bg-white hover:bg-black/5 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset Urutan
+                </button>
+              )}
               <button
                 type="button"
-                onClick={handleResetLayout}
-                className="px-3 py-1.5 rounded-xl border theme-border hover:bg-black/5 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                onClick={() => setArrangeModeRaw((v) => !v)}
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition ${
+                  arrangeMode
+                    ? 'btn-secondary'
+                    : 'border theme-border bg-white hover:bg-black/5'
+                }`}
               >
-                <RotateCcw className="w-3.5 h-3.5" /> Reset Urutan
+                <ArrowUpDown className="w-3.5 h-3.5" />
+                {arrangeMode ? 'Selesai Atur Urutan' : 'Atur Urutan Kotak'}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setArrangeModeRaw((v) => !v)}
-              className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition ${
-                arrangeMode
-                  ? 'btn-secondary'
-                  : 'border theme-border bg-white/40 hover:bg-black/5'
-              }`}
-            >
-              <ArrowUpDown className="w-3.5 h-3.5" />
-              {arrangeMode ? 'Selesai Atur Urutan' : 'Atur Urutan Kotak'}
-            </button>
+            </div>
           </div>
         </div>
       )}
 
       {/* Reorderable Dashboard Sections */}
-      <div className="space-y-5">
+      <div className="space-y-10 sm:space-y-12">
         {sectionOrder.map((secId, idx) => {
           const content = renderSection(secId);
           if (!content) return null;
@@ -1149,9 +1422,9 @@ export function DashboardView({
             <div
               key={secId}
               {...sectionDrag.getDragProps(secId, arrangeMode)}
-              className={`space-y-2 rounded-3xl ${
+              className={`space-y-2 ${
                 arrangeMode
-                  ? 'p-2.5 border-2 border-dashed border-[var(--c-secondary)]/45 bg-[var(--c-secondary)]/[0.03]'
+                  ? 'p-2.5 mx-2 rounded-3xl border-2 border-dashed border-[var(--c-secondary)]/55 bg-[var(--c-secondary)]/[0.05]'
                   : ''
               } ${sectionDrag.draggedId === secId ? 'opacity-50' : ''} ${
                 sectionDrag.overId === secId && sectionDrag.draggedId !== secId
@@ -1159,14 +1432,16 @@ export function DashboardView({
                   : ''
               } transition-all`}
             >
-              <SortableControlsBar
-                label={`Bagian: ${SECTION_LABELS[secId] || secId}`}
-                index={idx}
-                total={sectionOrder.length}
-                orientation="vertical"
-                visible={arrangeMode}
-                onMove={(dir) => handleMoveSection(secId, dir)}
-              />
+              <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
+                <SortableControlsBar
+                  label={`Bagian: ${SECTION_LABELS[secId] || secId}`}
+                  index={idx}
+                  total={sectionOrder.length}
+                  orientation="vertical"
+                  visible={arrangeMode}
+                  onMove={(dir) => handleMoveSection(secId, dir)}
+                />
+              </div>
               {content}
             </div>
           );
@@ -1451,8 +1726,9 @@ export function ProkerView({
                             title={img.caption || 'Lihat foto'}
                           >
                             <img
-                              src={safeUrl(direct)}
+                              src={safeImageSrc(direct)}
                               alt={img.caption || p.name}
+                              referrerPolicy="no-referrer"
                               className="w-full h-full object-cover"
                             />
                           </button>
@@ -1843,8 +2119,9 @@ export function ProkerView({
             {form.imageUrl && (
               <div className="h-32 rounded-xl overflow-hidden border theme-border bg-black/[0.04]">
                 <img
-                  src={safeUrl(toDirectImageUrl(form.imageUrl))}
+                  src={safeImageSrc(toDirectImageUrl(form.imageUrl))}
                   alt="Preview cover"
+                  referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -2305,10 +2582,10 @@ export function PengurusView({
       <div className="glass-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b theme-border bg-black/[0.03] uppercase tracking-wider text-[10px] theme-muted">
+            <thead className="uppercase tracking-wider text-[10px]">
               <tr>
                 <th className="py-3 px-4">No</th>
-                <th className="py-3 px-4">Nama & Jabatan</th>
+                <th className="py-3 px-4">Nama &amp; Jabatan</th>
                 <th className="py-3 px-4">NIM</th>
                 <th className="py-3 px-4">Prodi / Angk.</th>
                 <th className="py-3 px-4">Ulang Tahun</th>
@@ -2316,15 +2593,17 @@ export function PengurusView({
                 {isAdmin && <th className="py-3 px-4 text-right">Aksi</th>}
               </tr>
             </thead>
-            <tbody className="divide-y theme-border">
+            <tbody>
               {filtered.map((m) => {
                 const igHandle = m.ig.replace(/^@/, '').trim();
                 return (
-                  <tr key={m.id} className="hover:bg-black/[0.025] transition">
+                  <tr key={m.id}>
                     <td className="py-3 px-4 font-mono font-bold">
                       <span
-                        className={`inline-block px-2 py-0.5 rounded-lg text-[11px] ${
-                          m.no === 'SC' ? 'btn-secondary' : 'bg-black/6'
+                        className={`inline-block px-2 py-0.5 rounded text-[11px] border ${
+                          m.no === 'SC'
+                            ? 'bg-[#5B38B5] text-white border-[#3B2475]'
+                            : 'bg-[#E2F2E7] text-[#1B5130] border-[#9ACBA8]'
                         }`}
                       >
                         {m.no}
@@ -2337,10 +2616,10 @@ export function PengurusView({
                           photoUrl={m.photoLink}
                           sizeClass="w-8 h-8"
                           textClass="text-[10px]"
-                          roundedClass="rounded-xl"
+                          roundedClass="rounded-lg"
                         />
                         <div>
-                          <p className="font-bold text-xs sm:text-sm">{m.name}</p>
+                          <p className="font-bold text-xs sm:text-sm text-[#1B2418]">{m.name}</p>
                           <p className="text-[11px] theme-muted">{m.role}</p>
                         </div>
                       </div>
@@ -2352,10 +2631,10 @@ export function PengurusView({
                           const ok = await copyToClipboard(m.nim);
                           onToast(ok ? `NIM ${m.nim} disalin!` : 'Gagal menyalin NIM.', ok ? 'success' : 'error');
                         }}
-                        className="font-mono font-semibold hover:text-[var(--c-secondary)] flex items-center gap-1 cursor-pointer"
+                        className="font-mono font-semibold text-[#3B2475] hover:underline flex items-center gap-1 cursor-pointer"
                         title="Klik untuk salin NIM"
                       >
-                        {m.nim} <Copy className="w-3 h-3 opacity-50" />
+                        {m.nim} <Copy className="w-3 h-3 opacity-60" />
                       </button>
                     </td>
                     <td className="py-3 px-4 font-semibold">
@@ -2368,7 +2647,7 @@ export function PengurusView({
                           href={`https://instagram.com/${igHandle}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[var(--c-secondary)] font-semibold hover:underline"
+                          className="inline-flex items-center gap-1 text-[#5B38B5] font-semibold hover:underline"
                         >
                           <Instagram className="w-3.5 h-3.5" /> {m.ig}
                         </a>
@@ -2378,7 +2657,7 @@ export function PengurusView({
                     </td>
                     {isAdmin && (
                       <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex gap-1">
+                        <div className="inline-flex gap-1.5">
                           <button
                             type="button"
                             onClick={() => {
@@ -2386,14 +2665,16 @@ export function PengurusView({
                               setModalKey((k) => k + 1);
                               setModalOpen(true);
                             }}
-                            className="p-1.5 rounded-lg border theme-border hover:bg-black/5 cursor-pointer"
+                            className="p-1.5 rounded-lg border border-[#B8B2CC] bg-white hover:bg-[#EDE7FA] text-[#3B2475] cursor-pointer"
+                            title="Edit pengurus"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeleting(m)}
-                            className="p-1.5 rounded-lg border theme-border text-[#BA0001] hover:bg-[#BA0001]/10 cursor-pointer"
+                            className="p-1.5 rounded-lg btn-icon-delete cursor-pointer"
+                            title="Hapus pengurus"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

@@ -13,7 +13,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
-import { createDefaultJobGuides } from '../tcData';
+import { createDefaultJobGuides, createDefaultState } from '../tcData';
 import type { TcArchiveState } from '../tcTypes';
 
 export const WORKSPACE_COLLECTION = 'workspaceDocs';
@@ -204,13 +204,18 @@ export function applyCloudSections(
 
   const theme = parse<TcArchiveState['theme']>('theme');
   if (theme) {
+    const isPaleDefault =
+      theme.paletteId === 'meadow-lavender' &&
+      theme.bg?.toUpperCase() === '#F6F8F5' &&
+      theme.primary?.toUpperCase() === '#86C79C';
+    const effectiveTheme = isPaleDefault ? createDefaultState().theme : theme;
     const keepLocalDataUrl =
       current.theme.wallpaper === 'custom' &&
       current.theme.customWallpaperUrl?.startsWith('data:') &&
-      !theme.customWallpaperUrl;
+      !effectiveTheme.customWallpaperUrl;
     next.theme = keepLocalDataUrl
-      ? { ...next.theme, ...theme, wallpaper: 'custom', customWallpaperUrl: current.theme.customWallpaperUrl }
-      : { ...next.theme, ...theme };
+      ? { ...next.theme, ...effectiveTheme, wallpaper: 'custom', customWallpaperUrl: current.theme.customWallpaperUrl }
+      : { ...next.theme, ...effectiveTheme };
   }
 
   const menus = parse<TcArchiveState['menus']>('menus');

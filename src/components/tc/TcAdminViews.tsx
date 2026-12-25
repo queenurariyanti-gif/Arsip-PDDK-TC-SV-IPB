@@ -189,17 +189,17 @@ export function SuratView({
       <div className="glass-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b theme-border bg-black/[0.03] text-[10px] uppercase tracking-wider theme-muted">
+            <thead className="text-[10px] uppercase tracking-wider">
               <tr>
                 <th className="py-3 px-4">Nomor Surat</th>
-                <th className="py-3 px-4">Kegiatan & Deskripsi</th>
+                <th className="py-3 px-4">Kegiatan &amp; Deskripsi</th>
                 <th className="py-3 px-4">Jenis</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Dokumen</th>
                 {isAdmin && <th className="py-3 px-4 text-right">Aksi</th>}
               </tr>
             </thead>
-            <tbody className="divide-y theme-border">
+            <tbody>
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={isAdmin ? 6 : 5} className="py-8 text-center theme-muted">
@@ -208,21 +208,21 @@ export function SuratView({
                 </tr>
               ) : (
                 filtered.map((l) => (
-                  <tr key={l.id} className="hover:bg-black/[0.025]">
-                    <td className="py-3 px-4 font-mono font-bold whitespace-nowrap">{l.number}</td>
+                  <tr key={l.id}>
+                    <td className="py-3 px-4 font-mono font-bold whitespace-nowrap text-[#3B2475]">{l.number}</td>
                     <td className="py-3 px-4">
                       <p className="font-bold">{l.activity}</p>
                       {l.desc && <p className="text-[11px] theme-muted">{l.desc}</p>}
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap">{l.type}</td>
+                    <td className="py-3 px-4 whitespace-nowrap font-medium">{l.type}</td>
                     <td className="py-3 px-4">
                       <span
-                        className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full ${
+                        className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded border ${
                           l.status === 'Terkirim' || l.status === 'Selesai'
-                            ? 'bg-emerald-500/15 text-emerald-700'
+                            ? 'bg-[#E2F2E7] text-[#1B5130] border-[#9ACBA8]'
                             : l.status === 'Revisi'
-                            ? 'bg-[#BA0001]/15 text-[#BA0001]'
-                            : 'bg-[var(--c-secondary)]/18 text-[var(--c-secondary)]'
+                            ? 'bg-[#FEE2E2] text-[#B91C1C] border-[#FCA5A5]'
+                            : 'bg-[#EDE7FA] text-[#3B2475] border-[#C3B1EB]'
                         }`}
                       >
                         {l.status}
@@ -259,7 +259,8 @@ export function SuratView({
                           <button
                             type="button"
                             onClick={() => setDeleting(l)}
-                            className="p-1.5 rounded-lg border theme-border text-[#BA0001] hover:bg-[#BA0001]/10 cursor-pointer"
+                            className="p-1.5 rounded-lg btn-icon-delete cursor-pointer"
+                            title="Hapus surat"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -415,6 +416,7 @@ export function AbsensiView({
   isAdmin,
   onToggleIncludeSc,
   onAddMeetingCol,
+  onDeleteMeetingCol,
   onCycleAttendance,
   onToast,
 }: {
@@ -422,20 +424,22 @@ export function AbsensiView({
   isAdmin: boolean;
   onToggleIncludeSc: () => void;
   onAddMeetingCol: (label: string) => void;
+  onDeleteMeetingCol: (colName: string) => void;
   onCycleAttendance: (memberId: string, colName: string) => void;
   onToast: ToastFn;
 }) {
   const [addOpen, setAddOpen] = useState(false);
   const [colLabel, setColLabel] = useState(`RADEPT ${state.attendanceCols.length + 1}`);
+  const [deletingCol, setDeletingCol] = useState<string | null>(null);
 
   const visibleMembers = state.members.filter((m) => (state.includeScInAttendance ? true : m.no !== 'SC'));
 
   const badgeStyle = (val: string) => {
-    if (val === 'H') return 'bg-emerald-500/20 text-emerald-700 font-bold';
-    if (val === 'I') return 'bg-sky-500/20 text-sky-700 font-bold';
-    if (val === 'S') return 'bg-amber-500/25 text-amber-800 font-bold';
-    if (val === 'A') return 'bg-[#BA0001]/20 text-[#BA0001] font-bold';
-    return 'bg-black/[0.04] theme-muted';
+    if (val === 'H') return 'bg-[#E2F2E7] text-[#1B5130] border border-[#9ACBA8] font-bold';
+    if (val === 'I') return 'bg-[#EDE7FA] text-[#3B2475] border border-[#C3B1EB] font-bold';
+    if (val === 'S') return 'bg-[#FEF3C7] text-[#713F12] border border-[#E5B928] font-bold';
+    if (val === 'A') return 'bg-[#FEE2E2] text-[#B91C1C] border border-[#FCA5A5] font-bold';
+    return 'bg-[#F4F2FA] border border-[#D2CEE0] theme-muted';
   };
 
   const exportCsv = () => {
@@ -458,10 +462,10 @@ export function AbsensiView({
     <div className="space-y-4 animate-in">
       <div className="glass-card p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-700 font-bold">H = Hadir</span>
-          <span className="px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-700 font-bold">I = Izin</span>
-          <span className="px-2 py-0.5 rounded-lg bg-amber-500/25 text-amber-800 font-bold">S = Sakit</span>
-          <span className="px-2 py-0.5 rounded-lg bg-[#BA0001]/20 text-[#BA0001] font-bold">A = Alpha</span>
+          <span className="px-2 py-0.5 rounded bg-[#E2F2E7] text-[#1B5130] border border-[#9ACBA8] font-bold">H = Hadir</span>
+          <span className="px-2 py-0.5 rounded bg-[#EDE7FA] text-[#3B2475] border border-[#C3B1EB] font-bold">I = Izin</span>
+          <span className="px-2 py-0.5 rounded bg-[#FEF3C7] text-[#713F12] border border-[#E5B928] font-bold">S = Sakit</span>
+          <span className="px-2 py-0.5 rounded bg-[#FEE2E2] text-[#B91C1C] border border-[#FCA5A5] font-bold">A = Alpha</span>
           {isAdmin && <span className="theme-muted ml-1">· Klik sel untuk mengubah status</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -499,28 +503,41 @@ export function AbsensiView({
       <div className="glass-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="border-b theme-border bg-black/[0.03] text-[10px] uppercase tracking-wider theme-muted">
+            <thead className="text-[10px] uppercase tracking-wider">
               <tr>
-                <th className="py-3 px-4 text-left sticky left-0 theme-surface-solid z-10 min-w-[200px]">
+                <th className="py-3 px-4 text-left sticky left-0 z-10 min-w-[200px]">
                   Nama Pengurus
                 </th>
                 {state.attendanceCols.map((col) => (
                   <th key={col} className="py-3 px-2.5 text-center whitespace-nowrap">
-                    {col}
+                    <div className="inline-flex items-center justify-center gap-1.5">
+                      <span>{col}</span>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => setDeletingCol(col)}
+                          className="p-0.5 rounded bg-[#DC2626] hover:bg-[#B91C1C] text-white cursor-pointer transition shrink-0"
+                          title={`Hapus kolom ${col}`}
+                          aria-label={`Hapus kolom ${col}`}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
                   </th>
                 ))}
                 <th className="py-3 px-4 text-right whitespace-nowrap">% Hadir</th>
               </tr>
             </thead>
-            <tbody className="divide-y theme-border">
+            <tbody>
               {visibleMembers.map((m) => {
                 const rec = state.attendanceRecords[m.id] || {};
                 const filled = state.attendanceCols.filter((c) => rec[c]).length;
                 const present = state.attendanceCols.filter((c) => rec[c] === 'H').length;
                 const pct = filled ? Math.round((present / filled) * 100) : null;
                 return (
-                  <tr key={m.id} className="hover:bg-black/[0.02]">
-                    <td className="py-2.5 px-4 font-semibold sticky left-0 theme-surface-solid z-10 whitespace-nowrap">
+                  <tr key={m.id}>
+                    <td className="py-2.5 px-4 font-bold sticky left-0 z-10 whitespace-nowrap border-r border-[#D2CEE0]">
                       {m.name}
                     </td>
                     {state.attendanceCols.map((col) => {
@@ -579,6 +596,20 @@ export function AbsensiView({
           />
         </label>
       </TcModal>
+
+      <TcConfirmDialog
+        open={deletingCol !== null}
+        title="Hapus Kolom Rapat?"
+        message={`Kolom "${deletingCol || ''}" beserta seluruh data absensi di kolom ini akan dihapus permanen.`}
+        confirmLabel="Hapus Kolom"
+        onCancel={() => setDeletingCol(null)}
+        onConfirm={() => {
+          if (deletingCol) {
+            onDeleteMeetingCol(deletingCol);
+            setDeletingCol(null);
+          }
+        }}
+      />
     </div>
   );
 }
@@ -1510,14 +1541,17 @@ export function NotulensiView({
   isAdmin,
   onSaveNotulensi,
   onAddNotulensi,
+  onDeleteNotulensi,
 }: {
   state: TcArchiveState;
   isAdmin: boolean;
   onSaveNotulensi: (item: TcNotulensiItem) => void;
   onAddNotulensi: (item: TcNotulensiItem) => void;
+  onDeleteNotulensi: (id: string) => void;
 }) {
   const [editing, setEditing] = useState<TcNotulensiItem | null>(null);
   const [isNew, setIsNew] = useState(false);
+  const [deleting, setDeleting] = useState<TcNotulensiItem | null>(null);
 
   return (
     <div className="space-y-4 animate-in">
@@ -1552,16 +1586,27 @@ export function NotulensiView({
                   {n.meeting}
                 </span>
                 {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsNew(false);
-                      setEditing({ ...n });
-                    }}
-                    className="p-1.5 rounded-lg border theme-border hover:bg-black/5 cursor-pointer"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsNew(false);
+                        setEditing({ ...n });
+                      }}
+                      className="p-1.5 rounded-lg border border-[var(--c-border-strong)] bg-white hover:bg-black/5 text-[var(--c-secondary)] cursor-pointer"
+                      title={`Edit ${n.meeting}`}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleting(n)}
+                      className="p-1.5 rounded-lg btn-icon-delete cursor-pointer"
+                      title={`Hapus ${n.meeting}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 )}
               </div>
               <p className="text-[11px] theme-muted font-mono">{n.date || 'Tanggal belum diisi'}</p>
@@ -1592,18 +1637,35 @@ export function NotulensiView({
           title={isNew ? 'Tambah Notulensi' : `Edit ${editing.meeting}`}
           onClose={() => setEditing(null)}
           footer={
-            <button
-              type="button"
-              onClick={() => {
-                if (!editing.meeting.trim()) return;
-                if (isNew) onAddNotulensi(editing);
-                else onSaveNotulensi(editing);
-                setEditing(null);
-              }}
-              className="px-4 py-2 rounded-xl btn-primary text-xs font-bold cursor-pointer"
-            >
-              Simpan
-            </button>
+            <div className="flex items-center justify-between gap-2 w-full">
+              {!isNew ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = editing;
+                    setEditing(null);
+                    setDeleting(target);
+                  }}
+                  className="px-3.5 py-2 rounded-lg btn-icon-delete text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Hapus
+                </button>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!editing.meeting.trim()) return;
+                  if (isNew) onAddNotulensi(editing);
+                  else onSaveNotulensi(editing);
+                  setEditing(null);
+                }}
+                className="px-4 py-2 rounded-xl btn-primary text-xs font-bold cursor-pointer"
+              >
+                Simpan
+              </button>
+            </div>
           }
         >
           <div className="space-y-3 text-xs">
@@ -1655,6 +1717,20 @@ export function NotulensiView({
           </div>
         </TcModal>
       )}
+
+      <TcConfirmDialog
+        open={!!deleting}
+        title="Hapus Notulensi?"
+        message={`Notulensi "${deleting?.meeting || ''}" akan dihapus permanen.`}
+        confirmLabel="Hapus"
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => {
+          if (deleting) {
+            onDeleteNotulensi(deleting.id);
+            setDeleting(null);
+          }
+        }}
+      />
     </div>
   );
 }
@@ -2322,17 +2398,18 @@ export function CustomTableView({
         </div>
       </div>
 
-      <div className="glass-card overflow-x-auto">
+      <div className="glass-card overflow-hidden">
+        <div className="overflow-x-auto">
         <table className="w-full text-xs text-left">
-          <thead className="border-b theme-border bg-black/[0.03] uppercase text-[10px] tracking-wider theme-muted">
+          <thead className="uppercase text-[10px] tracking-wider">
             <tr>
               {data.columns.map((c, idx) => (
                 <th key={idx} className="py-3 px-4">{c}</th>
               ))}
-              {isAdmin && <th className="py-3 px-3 w-12" />}
+              {isAdmin && <th className="py-3 px-3 w-12 text-center">Aksi</th>}
             </tr>
           </thead>
-          <tbody className="divide-y theme-border">
+          <tbody>
             {data.rows.length === 0 ? (
               <tr>
                 <td colSpan={data.columns.length + (isAdmin ? 1 : 0)} className="py-8 text-center theme-muted">
@@ -2357,7 +2434,7 @@ export function CustomTableView({
                               );
                               onChange({ ...data, rows: nextRows });
                             }}
-                            className="w-full px-2 py-1 rounded-lg border border-transparent focus:border-[var(--c-secondary)] bg-transparent focus:outline-none"
+                            className="w-full px-2 py-1 rounded-md border border-[#D2CEE0] focus:border-[#5B38B5] bg-white focus:outline-none"
                           />
                         ) : /^https?:\/\//i.test(val.trim()) ? (
                           <a
@@ -2375,11 +2452,12 @@ export function CustomTableView({
                     );
                   })}
                   {isAdmin && (
-                    <td className="py-2 px-2 text-right">
+                    <td className="py-2 px-2 text-center">
                       <button
                         type="button"
                         onClick={() => onChange({ ...data, rows: data.rows.filter((x) => x.id !== r.id) })}
-                        className="p-1 text-[#BA0001] hover:bg-[#BA0001]/10 rounded-lg cursor-pointer"
+                        className="p-1.5 rounded-lg btn-icon-delete cursor-pointer"
+                        title="Hapus baris"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -2390,6 +2468,7 @@ export function CustomTableView({
             )}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );

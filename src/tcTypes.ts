@@ -77,6 +77,18 @@ export interface TcThemeSettings {
   wallpaperSize: 'cover' | 'contain' | 'auto';
   wallpaperBlur: number;
   wallpaperDim: number;
+  navBg?: string;
+  heroBg?: string;
+  greenAccent?: string;
+  tableHeaderBg?: string;
+  tableStripeBg?: string;
+  navText?: string;
+  heroText?: string;
+  tableHeaderText?: string;
+  primaryText?: string;
+  secondaryText?: string;
+  greenText?: string;
+  accentText?: string;
 }
 
 export interface TcMenuItem {
@@ -360,6 +372,18 @@ export interface TcColorPalette {
   text: string;
   muted: string;
   wallpaper: string;
+  navBg?: string;
+  heroBg?: string;
+  greenAccent?: string;
+  tableHeaderBg?: string;
+  tableStripeBg?: string;
+  navText?: string;
+  heroText?: string;
+  tableHeaderText?: string;
+  primaryText?: string;
+  secondaryText?: string;
+  greenText?: string;
+  accentText?: string;
 }
 
 export interface TcToast {

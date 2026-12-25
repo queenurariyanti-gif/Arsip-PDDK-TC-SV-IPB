@@ -11,7 +11,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { COLOR_PALETTES, WALLPAPER_PRESETS } from '../../tcData';
+import { COLOR_PALETTES, getContrastInk, WALLPAPER_PRESETS } from '../../tcData';
 import type { TcColorPalette, TcThemeSettings, TcToast } from '../../tcTypes';
 
 export async function copyToClipboard(text: string): Promise<boolean> {
@@ -303,32 +303,155 @@ export function ThemeStudioDrawer({
 
           {/* Custom Color Pickers */}
           <section className="space-y-2.5">
-            <p className="font-bold uppercase tracking-wider text-[10px] theme-muted">Warna Kustom</p>
+            <p className="font-bold uppercase tracking-wider text-[10px] theme-muted">Warna Utama &amp; Kartu</p>
             <div className="grid grid-cols-2 gap-2.5">
               {(
                 [
-                  { key: 'primary', label: 'Aksen Utama' },
+                  { key: 'primary', label: 'Aksen & Tombol' },
                   { key: 'secondary', label: 'Sekunder' },
-                  { key: 'accent', label: 'Highlight' },
+                  { key: 'accent', label: 'Hapus / Merah' },
                   { key: 'bg', label: 'Latar Dasar' },
                   { key: 'surface', label: 'Warna Kartu' },
-                  { key: 'text', label: 'Teks Utama' },
                 ] as const
               ).map((item) => (
                 <label
                   key={item.key}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border theme-border bg-black/[0.02] cursor-pointer"
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border theme-border bg-black/[0.02] cursor-pointer"
                 >
                   <span className="font-medium truncate">{item.label}</span>
                   <input
                     type="color"
                     value={theme[item.key]}
                     onChange={(e) => onChange({ paletteId: 'custom', [item.key]: e.target.value })}
-                    className="w-6 h-6 rounded-lg border-0 bg-transparent cursor-pointer"
+                    className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0"
                   />
                 </label>
               ))}
             </div>
+          </section>
+
+          {/* Text Color Pickers */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-bold uppercase tracking-wider text-[10px] theme-muted">Warna Teks</p>
+              {(theme.navText ||
+                theme.heroText ||
+                theme.tableHeaderText ||
+                theme.primaryText ||
+                theme.secondaryText ||
+                theme.greenText ||
+                theme.accentText) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChange({
+                      paletteId: 'custom',
+                      navText: '',
+                      heroText: '',
+                      tableHeaderText: '',
+                      primaryText: '',
+                      secondaryText: '',
+                      greenText: '',
+                      accentText: '',
+                    })
+                  }
+                  className="text-[10px] font-bold text-[var(--c-secondary)] hover:underline cursor-pointer"
+                >
+                  Otomatis Kontras
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {(
+                [
+                  { key: 'text', label: 'Teks Utama', fallback: '#1B2418' },
+                  { key: 'muted', label: 'Teks Redup / Label', fallback: '#4E584B' },
+                  {
+                    key: 'navText',
+                    label: 'Teks Navbar & Footer',
+                    fallback: getContrastInk(theme.navBg || '#183B26'),
+                  },
+                  {
+                    key: 'heroText',
+                    label: 'Teks Hero & Kartu',
+                    fallback: getContrastInk(theme.heroBg || '#2E1C59'),
+                  },
+                  {
+                    key: 'tableHeaderText',
+                    label: 'Teks Header Tabel',
+                    fallback: getContrastInk(theme.tableHeaderBg || '#3B2475'),
+                  },
+                  {
+                    key: 'primaryText',
+                    label: 'Teks Tombol Utama',
+                    fallback: getContrastInk(theme.primary),
+                  },
+                  {
+                    key: 'secondaryText',
+                    label: 'Teks Tombol Sekunder',
+                    fallback: getContrastInk(theme.secondary),
+                  },
+                  {
+                    key: 'greenText',
+                    label: 'Teks Aksen Hijau',
+                    fallback: getContrastInk(theme.greenAccent || '#1B5130'),
+                  },
+                  {
+                    key: 'accentText',
+                    label: 'Teks Tombol Hapus',
+                    fallback: getContrastInk(theme.accent),
+                  },
+                ] as const
+              ).map((item) => (
+                <label
+                  key={item.key}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border theme-border bg-black/[0.02] cursor-pointer"
+                >
+                  <span className="font-medium truncate">{item.label}</span>
+                  <input
+                    type="color"
+                    value={theme[item.key] || item.fallback}
+                    onChange={(e) => onChange({ paletteId: 'custom', [item.key]: e.target.value })}
+                    className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0"
+                  />
+                </label>
+              ))}
+            </div>
+            <p className="text-[11px] theme-muted leading-snug">
+              Atur warna setiap teks sesuai kebutuhan. Jika memakai palet preset, kontras teks menyesuaikan otomatis.
+            </p>
+          </section>
+
+          {/* Structural Dark Sections & Table Color Pickers */}
+          <section className="space-y-2.5">
+            <p className="font-bold uppercase tracking-wider text-[10px] theme-muted">Warna Bagian Gelap &amp; Tabel</p>
+            <div className="grid grid-cols-2 gap-2.5">
+              {(
+                [
+                  { key: 'navBg', label: 'Navbar & Footer', fallback: '#183B26' },
+                  { key: 'heroBg', label: 'Hero & Kartu Aksi', fallback: '#2E1C59' },
+                  { key: 'greenAccent', label: 'Aksen Hijau', fallback: '#1B5130' },
+                  { key: 'tableHeaderBg', label: 'Header Tabel', fallback: '#3B2475' },
+                  { key: 'tableStripeBg', label: 'Baris Belang Tabel', fallback: '#F4F2FA' },
+                ] as const
+              ).map((item) => (
+                <label
+                  key={item.key}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border theme-border bg-black/[0.02] cursor-pointer"
+                >
+                  <span className="font-medium truncate">{item.label}</span>
+                  <input
+                    type="color"
+                    value={theme[item.key] || item.fallback}
+                    onChange={(e) => onChange({ paletteId: 'custom', [item.key]: e.target.value })}
+                    className="w-6 h-6 rounded border-0 bg-transparent cursor-pointer shrink-0"
+                  />
+                </label>
+              ))}
+            </div>
+            <p className="text-[11px] theme-muted leading-snug">
+              Perubahan diterapkan langsung &amp; tersimpan otomatis ke database untuk semua pengunjung.
+            </p>
           </section>
 
           {/* Wallpaper Presets */}
