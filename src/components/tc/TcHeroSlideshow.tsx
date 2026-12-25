@@ -100,6 +100,7 @@ export function TcHeroSlideshow({
   const [hovered, setHovered] = useState(false);
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
   const [lightbox, setLightbox] = useState<{ url: string; caption: string } | null>(null);
+  const touchStartX = useRef<number | null>(null);
 
   const safeSlides = useMemo(
     () => (slides || []).filter((s) => Boolean(safeImageSrc(s.url))),
@@ -150,7 +151,6 @@ export function TcHeroSlideshow({
   const current = safeSlides[activeIndex] || safeSlides[0];
   const goPrev = () => setActiveIndex((prev) => (prev - 1 + safeSlides.length) % safeSlides.length);
   const goNext = () => setActiveIndex((prev) => (prev + 1) % safeSlides.length);
-  const touchStartX = useRef<number | null>(null);
 
   const isInternalLink = (link: string) => Boolean(link && !/^https?:\/\//i.test(link) && !link.includes('.'));
 
