@@ -20,6 +20,7 @@ import {
   Image as ImageIcon,
   Instagram,
   Mail,
+  MessageCircle,
   MessageSquareHeart,
   Network,
   Pencil,
@@ -82,6 +83,7 @@ import {
   SortableControlsBar,
   useDragReorder,
 } from './TcSortable';
+import { buildStnkWaUrl, normalizeIgUrl } from './TcStnkView';
 import { copyToClipboard, TcConfirmDialog, TcModal } from './TcUi';
 
 type ToastFn = (msg: string, type?: TcToast['type']) => void;
@@ -1204,17 +1206,38 @@ export function DashboardView({
                   )}
                 </div>
 
-                {state.stnkTransparencyUrl && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 border-t theme-border">
+                  {state.stnkTransparencyUrl && (
+                    <a
+                      href={safeUrl(state.stnkTransparencyUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--c-text)] hover:text-[#6E4BD6] transition"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" /> Transparansi Nilai{' '}
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                  {latestStnk && normalizeIgUrl(latestStnk.igUrl) && (
+                    <a
+                      href={normalizeIgUrl(latestStnk.igUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--c-text)] hover:text-[#6E4BD6] transition"
+                    >
+                      <Instagram className="w-3.5 h-3.5" /> Postingan IG
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
                   <a
-                    href={safeUrl(state.stnkTransparencyUrl)}
+                    href={buildStnkWaUrl(latestStnk, state.stnkTransparencyUrl)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#162311] hover:text-[#6E4BD6] transition"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800 hover:underline transition ml-auto"
                   >
-                    <FileSpreadsheet className="w-3.5 h-3.5" /> Transparansi Nilai{' '}
-                    <ExternalLink className="w-3 h-3" />
+                    <MessageCircle className="w-3.5 h-3.5" /> Share WA
                   </a>
-                )}
+                </div>
               </div>
             ),
           },

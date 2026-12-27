@@ -128,6 +128,7 @@ export interface TcStnkWinner {
   score?: string;
   reason?: string;
   photoUrl?: string;
+  igUrl?: string;
   docUrl?: string;
   notes?: string;
 }

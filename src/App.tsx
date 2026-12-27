@@ -202,9 +202,19 @@ function loadInitialState(): TcArchiveState {
   }
 }
 
+function getInitialActiveView(): string {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const view = params.get('view');
+    return view && view.trim() ? view.trim() : 'dashboard';
+  } catch {
+    return 'dashboard';
+  }
+}
+
 export default function App() {
   const [state, setState] = useState<TcArchiveState>(loadInitialState);
-  const [activeView, setActiveView] = useState<string>('dashboard');
+  const [activeView, setActiveView] = useState<string>(getInitialActiveView);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
 
@@ -814,6 +824,19 @@ export default function App() {
   const navigate = (id: string) => {
     setActiveView(id);
     setSidebarOpen(false);
+    try {
+      const url = new URL(window.location.href);
+      if (id === 'dashboard') {
+        url.searchParams.delete('view');
+      } else {
+        url.searchParams.set('view', id);
+      }
+      url.searchParams.delete('year');
+      url.searchParams.delete('winner');
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // ignore history errors in restricted frames
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
