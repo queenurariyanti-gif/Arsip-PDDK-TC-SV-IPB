@@ -310,6 +310,7 @@ export interface TcCalendarSemester {
 
 export type TcDeptEventCategory =
   | 'Proker'
+  | 'Proker Dept Lain'
   | 'RADEPT'
   | 'Deadline'
   | 'Konten'

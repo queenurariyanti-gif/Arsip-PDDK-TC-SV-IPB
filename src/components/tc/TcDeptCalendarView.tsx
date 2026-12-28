@@ -41,6 +41,7 @@ const DAY_HEADERS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 
 const DEPT_CATEGORIES: TcDeptEventCategory[] = [
   'Proker',
+  'Proker Dept Lain',
   'RADEPT',
   'Deadline',
   'Konten',
@@ -52,6 +53,8 @@ function deptCategoryStyle(cat: TcDeptEventCategory): string {
   switch (cat) {
     case 'Proker':
       return 'bg-violet-600/15 text-violet-800 border-violet-500/25';
+    case 'Proker Dept Lain':
+      return 'bg-sky-600/15 text-sky-900 border-sky-500/30';
     case 'RADEPT':
       return 'bg-indigo-600/15 text-indigo-800 border-indigo-500/25';
     case 'Deadline':
@@ -138,6 +141,7 @@ export function DeptCalendarView({
 
   // Synced layer toggles
   const [showDept, setShowDept] = useState(true);
+  const [showOtherDept, setShowOtherDept] = useState(true);
   const [showAcademic, setShowAcademic] = useState(true);
   const [showHolidays, setShowHolidays] = useState(true);
   const [showBirthdays, setShowBirthdays] = useState(true);
@@ -149,6 +153,11 @@ export function DeptCalendarView({
   const [deleting, setDeleting] = useState<TcDeptCalendarEvent | null>(null);
 
   const deptEvents = state.deptEvents || [];
+  const otherDeptCount = useMemo(
+    () => deptEvents.filter((ev) => ev.category === 'Proker Dept Lain').length,
+    [deptEvents]
+  );
+  const ownDeptCount = deptEvents.length - otherDeptCount;
 
   // Map department timeline events across every date in their range
   const deptEventMap = useMemo(() => {
@@ -418,7 +427,18 @@ export function DeptCalendarView({
                 : 'theme-border opacity-55'
             }`}
           >
-            ● Timeline Dept ({deptEvents.length})
+            ● Timeline Dept ({ownDeptCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowOtherDept((v) => !v)}
+            className={`px-2.5 py-1 rounded-full border font-bold cursor-pointer transition ${
+              showOtherDept
+                ? 'bg-sky-600/15 text-sky-900 border-sky-500/40'
+                : 'theme-border opacity-55'
+            }`}
+          >
+            ● Proker Dept Lain ({otherDeptCount})
           </button>
           <button
             type="button"
@@ -477,7 +497,9 @@ export function DeptCalendarView({
             <div className="grid grid-cols-7 gap-1.5">
               {gridCells.map((cell) => {
                 const holidays = showHolidays ? getHolidaysForDate(cell.iso) : [];
-                const dEvents = showDept ? deptEventMap[cell.iso] || [] : [];
+                const dEvents = (deptEventMap[cell.iso] || []).filter((ev) =>
+                  ev.category === 'Proker Dept Lain' ? showOtherDept : showDept
+                );
                 const aEvents = showAcademic ? academicMap[cell.iso] || [] : [];
                 const bdays = showBirthdays ? birthdayMap[cell.iso.slice(5)] || [] : [];
 
