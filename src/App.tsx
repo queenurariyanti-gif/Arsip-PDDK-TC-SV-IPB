@@ -60,6 +60,7 @@ import {
   getWallpaperStyle,
   hexToRgbTuple,
   hexToRgba,
+  mergeOfficialGenap2627,
   STORAGE_KEY,
   uid,
 } from './tcData';
@@ -189,7 +190,9 @@ function loadInitialState(): TcArchiveState {
       attendanceRecords: parsed.attendanceRecords || {},
       committees: Array.isArray(parsed.committees) ? parsed.committees : fallback.committees,
       notulensi: Array.isArray(parsed.notulensi) ? parsed.notulensi : fallback.notulensi,
-      calendars: Array.isArray(parsed.calendars) && parsed.calendars.length > 0 ? parsed.calendars : fallback.calendars,
+      calendars: mergeOfficialGenap2627(
+        Array.isArray(parsed.calendars) && parsed.calendars.length > 0 ? parsed.calendars : fallback.calendars
+      ),
       deptEvents: Array.isArray(parsed.deptEvents) ? parsed.deptEvents : [],
       jobGuides: Array.isArray(parsed.jobGuides) && parsed.jobGuides.length > 0 ? parsed.jobGuides : createDefaultJobGuides(),
       stnkWinners: Array.isArray(parsed.stnkWinners) ? parsed.stnkWinners : [],

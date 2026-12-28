@@ -3499,6 +3499,7 @@ export function KalenderView({
 
   const [grModal, setGrModal] = useState(false);
   const [grForm, setGrForm] = useState<TcCalendarGraduation>({ id: '', stage: '', date: '' });
+  const [posterLightbox, setPosterLightbox] = useState<{ url: string; caption: string } | null>(null);
 
   const events = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -3508,6 +3509,10 @@ export function KalenderView({
   }, [active, query]);
 
   if (!active) return null;
+
+  const isGenap2627 =
+    (active.name || '').toLowerCase().includes('genap') &&
+    (active.name || '').includes('2026/2027');
 
   return (
     <div className="space-y-4 animate-in">
@@ -3536,6 +3541,20 @@ export function KalenderView({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          {isGenap2627 && (
+            <button
+              type="button"
+              onClick={() =>
+                setPosterLightbox({
+                  url: '/assets/aistudio/IMG-20261228-WA0011_c5b98774.jpg',
+                  caption: 'Poster Resmi Kalender Akademik IPB University — Semester Genap 2026/2027',
+                })
+              }
+              className="px-3 py-1.5 rounded-xl border theme-border hover:bg-black/5 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <ImageIcon className="w-3.5 h-3.5" /> Poster Resmi
+            </button>
+          )}
           {onOpenDeptCalendar && (
             <button
               type="button"
@@ -3871,6 +3890,8 @@ export function KalenderView({
           </label>
         </div>
       </TcModal>
+
+      <ProkerImageLightbox image={posterLightbox} onClose={() => setPosterLightbox(null)} />
     </div>
   );
 }

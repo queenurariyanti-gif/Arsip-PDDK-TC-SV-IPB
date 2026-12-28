@@ -1,5 +1,11 @@
 import type { CSSProperties } from 'react';
-import type { TcArchiveState, TcColorPalette, TcJobGuide, TcThemeSettings } from './tcTypes';
+import type {
+  TcArchiveState,
+  TcCalendarSemester,
+  TcColorPalette,
+  TcJobGuide,
+  TcThemeSettings,
+} from './tcTypes';
 
 export const STORAGE_KEY = 'arsip_pendikab_tc_sv_ipb_v1';
 
@@ -616,6 +622,7 @@ export function createDefaultState(): TcArchiveState {
     ],
     activeSemesterId: 'gasal-2627',
     calendars: [
+      createOfficialGenap2627Semester(),
       {
         id: 'gasal-2627',
         name: 'Gasal 2026/2027',
@@ -732,6 +739,82 @@ export function createDefaultState(): TcArchiveState {
     stnkTransparencyNote: '',
     customPages: {},
   };
+}
+
+export function createOfficialGenap2627Semester(
+  id = 'genap-2627',
+  isActive = false
+): TcCalendarSemester {
+  return {
+    id,
+    name: 'Genap 2026/2027',
+    isActive,
+    events: [
+      { id: 'gn2627-e1', category: 'Administrasi', title: 'Pembayaran UKT', date: '28 Des 2026 – 6 Jan 2027' },
+      { id: 'gn2627-e2', category: 'Administrasi', title: 'Perwalian Online Multistrata', date: 'Tahap I: 4 – 12 Jan 2027 · Tahap II: 27 – 29 Jan 2027' },
+      { id: 'gn2627-e3', category: 'KRS', title: 'Uji Coba KRS Online Multistrata', date: '7 – 8 Jan 2027' },
+      { id: 'gn2627-e4', category: 'KRS', title: 'KRS Online Program Vokasi & Pendidikan Kompetensi Umum (PKU)', date: 'KRS A: 11 – 18 Jan 2027 · KRS B: 1 – 5 Feb 2027' },
+      { id: 'gn2627-e5', category: 'KRS', title: 'KRS Online Sarjana Semester ≥ 4', date: 'KRS A: 12 – 19 Jan 2027 · KRS B: 1 – 5 Feb 2027' },
+      { id: 'gn2627-e6', category: 'KRS', title: 'KRS Online Program Pascasarjana & Profesi', date: 'KRS A: 13 – 20 Jan 2027 · KRS B: 1 – 5 Feb 2027' },
+      { id: 'gn2627-e7', category: 'KRS', title: 'KRS KKNT Periode 1', date: '8 – 12 Feb 2027' },
+      { id: 'gn2627-e8', category: 'Perkuliahan', title: 'Awal Perkuliahan', date: '25 Jan 2027' },
+      { id: 'gn2627-e9', category: 'Perkuliahan', title: 'Libur Lebaran', date: '1 – 16 Maret 2027' },
+      { id: 'gn2627-e10', category: 'Perkuliahan', title: 'Perkuliahan Minggu ke Sembilan', date: '19 April 2027' },
+      { id: 'gn2627-e11', category: 'Perkuliahan', title: 'Akhir Perkuliahan', date: '29 Juni 2027' },
+      { id: 'gn2627-e12', category: 'Ujian', title: 'Ujian Tengah Semester (UTS)', date: '5 – 17 April 2027' },
+      { id: 'gn2627-e13', category: 'Ujian', title: 'Ujian Akhir Semester (UAS)', date: '16 – 29 Juni 2027' },
+      { id: 'gn2627-e14', category: 'EPBM', title: 'EPBM Online (UTS & UAS)', date: 'Periode UTS: 5 – 17 April 2027 · Periode UAS: 16 – 29 Juni 2027' },
+      { id: 'gn2627-e15', category: 'KKNT & Nilai', title: 'KKNT Periode 1', date: '5 Juli – 13 Agustus 2027' },
+      { id: 'gn2627-e16', category: 'KKNT & Nilai', title: 'Batas Akhir Input Nilai MK dan Penyetaraan Aktivitas MBKM/Outbond', date: '13 Juli 2027' },
+      { id: 'gn2627-e17', category: 'KKNT & Nilai', title: 'Pengumuman Hasil Belajar', date: '27 Juli 2027' },
+      { id: 'gn2627-e18', category: 'Tugas Akhir', title: 'Kolokium Terjadwal IPB', date: '16 – 26 Feb 2027' },
+      { id: 'gn2627-e19', category: 'Tugas Akhir', title: 'Seminar Terjadwal IPB', date: '3 – 28 Mei 2027' },
+      { id: 'gn2627-e20', category: 'Tugas Akhir', title: 'Ujian Tugas Akhir Terjadwal IPB', date: '18 Mei – 30 Juni 2027' },
+    ],
+    replacements: [
+      { id: 'gn2627-rp1', holiday: 'Jumat, 5 Feb 2027 (UTS)', substitute: 'Rabu, 31 Maret 2027' },
+      { id: 'gn2627-rp2', holiday: 'Jumat, 26 Feb 2027 (UTS)', substitute: 'Kamis, 1 April 2027' },
+      { id: 'gn2627-rp3', holiday: 'Kamis, 6 Mei 2027 (UAS)', substitute: 'Senin, 7 Juni 2027' },
+      { id: 'gn2627-rp4', holiday: 'Jumat, 7 Mei 2027 (UAS)', substitute: 'Selasa, 8 Juni 2027' },
+      { id: 'gn2627-rp5', holiday: 'Senin, 17 Mei 2027 (UAS)', substitute: 'Rabu, 9 Juni 2027' },
+      { id: 'gn2627-rp6', holiday: 'Kamis, 20 Mei 2027 (UAS)', substitute: 'Kamis, 10 Juni 2027' },
+      { id: 'gn2627-rp7', holiday: 'Jumat, 21 Mei 2027 (UAS)', substitute: 'Jumat, 11 Juni 2027' },
+      { id: 'gn2627-rp8', holiday: 'Selasa, 1 Juni 2027 (UAS)', substitute: 'Senin, 14 Juni 2027' },
+    ],
+    graduations: [
+      { id: 'gn2627-gr1', stage: 'Tahap VIII', date: '27 Januari 2027' },
+      { id: 'gn2627-gr2', stage: 'Tahap IX', date: '12 Mei 2027' },
+      { id: 'gn2627-gr3', stage: 'Tahap X', date: '16 Juni 2027' },
+      { id: 'gn2627-gr4', stage: 'Tahap XI', date: '14 Juli 2027' },
+    ],
+  };
+}
+
+export function mergeOfficialGenap2627(
+  calendars: TcCalendarSemester[]
+): TcCalendarSemester[] {
+  const idx = calendars.findIndex((c) => {
+    const n = (c.name || '').toLowerCase();
+    return n.includes('genap') && n.includes('2026/2027');
+  });
+
+  if (idx === -1) {
+    return [createOfficialGenap2627Semester(), ...calendars];
+  }
+
+  const existing = calendars[idx];
+  const isEmpty =
+    (existing.events || []).length === 0 &&
+    (existing.replacements || []).length === 0 &&
+    (existing.graduations || []).length === 0;
+
+  if (!isEmpty) {
+    return calendars;
+  }
+
+  const filled = createOfficialGenap2627Semester(existing.id, existing.isActive);
+  filled.name = existing.name || filled.name;
+  return calendars.map((c, i) => (i === idx ? filled : c));
 }
 
 export function createDefaultJobGuides(): TcJobGuide[] {

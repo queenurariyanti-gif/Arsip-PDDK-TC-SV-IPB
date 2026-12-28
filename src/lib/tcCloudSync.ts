@@ -14,7 +14,7 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { createDefaultJobGuides, createDefaultState } from '../tcData';
+import { createDefaultJobGuides, createDefaultState, mergeOfficialGenap2627 } from '../tcData';
 import type { TcArchiveState } from '../tcTypes';
 
 export const WORKSPACE_COLLECTION = 'workspaceDocs';
@@ -406,6 +406,7 @@ export function applyCloudSections(
       next.deptEvents = calendarsRaw.deptEvents;
     }
   }
+  next.calendars = mergeOfficialGenap2627(next.calendars);
 
   const jobGuides = parse<TcArchiveState['jobGuides']>('jobGuides');
   if (Array.isArray(jobGuides) && jobGuides.length > 0) {
