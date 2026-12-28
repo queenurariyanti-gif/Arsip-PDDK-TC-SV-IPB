@@ -43,6 +43,27 @@ export interface TcHeroSlide {
   driveFileId?: string;
 }
 
+export interface TcHomeTexts {
+  heroCtaPrimaryLabel?: string;
+  heroCtaSecondaryLabel?: string;
+  heroSocialProofLabel?: string;
+  heroSocialProofSub?: string;
+  announcementTitle?: string;
+  shortcutsSectionTitle?: string;
+  prokersSectionTitle?: string;
+  progressSectionTitle?: string;
+  ctaCardTitle?: string;
+  ctaCardDesc?: string;
+  ctaCardPrimaryBtn?: string;
+  ctaCardSecondaryBtn?: string;
+  stnkCardTitle?: string;
+  resourcesCardTitle?: string;
+  quickSearchBadge?: string;
+  quickSearchTitle?: string;
+  quickSearchDesc?: string;
+  quickSearchBtnLabel?: string;
+}
+
 export interface TcSiteSettings {
   title: string;
   subtitle: string;
@@ -59,6 +80,7 @@ export interface TcSiteSettings {
   heroSlides?: TcHeroSlide[];
   dashboardOrder?: string[];
   dashboardSubOrders?: Record<string, string[]>;
+  homeTexts?: TcHomeTexts;
 }
 
 export interface TcThemeSettings {

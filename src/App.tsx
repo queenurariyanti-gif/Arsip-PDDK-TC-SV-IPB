@@ -222,6 +222,7 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [adminLoginOpen, setAdminLoginOpen] = useState(false);
   const [siteModalOpen, setSiteModalOpen] = useState(false);
+  const [siteModalTab, setSiteModalTab] = useState<'identity' | 'home'>('identity');
   const [siteModalKey, setSiteModalKey] = useState(0);
   const [slideManagerOpen, setSlideManagerOpen] = useState(false);
   const [menuMgrOpen, setMenuMgrOpen] = useState(false);
@@ -848,7 +849,8 @@ export default function App() {
             state={state}
             isAdmin={canEdit('site')}
             onNavigate={navigate}
-            onOpenSiteSettings={() => {
+            onOpenSiteSettings={(tab) => {
+              setSiteModalTab(tab || 'identity');
               setSiteModalKey((k) => k + 1);
               setSiteModalOpen(true);
             }}
@@ -1777,6 +1779,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => {
+                        setSiteModalTab('identity');
                         setSiteModalKey((k) => k + 1);
                         setSiteModalOpen(true);
                       }}
@@ -2126,6 +2129,7 @@ export default function App() {
           key={siteModalKey}
           open={siteModalOpen}
           site={state.site}
+          initialTab={siteModalTab}
           driveToken={calendarToken}
           onConnectDrive={async () => {
             const { accessToken } = await signInWithGooglePopup();

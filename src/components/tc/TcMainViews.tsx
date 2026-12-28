@@ -178,7 +178,7 @@ export function DashboardView({
   state: TcArchiveState;
   isAdmin: boolean;
   onNavigate: (id: string) => void;
-  onOpenSiteSettings: () => void;
+  onOpenSiteSettings: (tab?: 'identity' | 'home') => void;
   onOpenSlideManager: () => void;
   onOpenSearch?: () => void;
   onSaveDashboardLayout?: (order: string[], subOrders: Record<string, string[]>) => void;
@@ -442,6 +442,18 @@ export function DashboardView({
       isDragged ? 'opacity-50 scale-[0.99]' : ''
     } ${isOver ? 'ring-2 ring-[var(--c-secondary)] shadow-lg' : ''} transition-all`;
 
+  const ht = state.site.homeTexts || {};
+  const formatHomeText = (tpl: string | undefined, fallback: string) => {
+    const base = (tpl || '').trim() || fallback;
+    return base
+      .replace(/\{periode\}/gi, state.site.periodeBadge || '')
+      .replace(/\{jumlah\}/gi, String(state.members.length));
+  };
+  const ctaTitleRaw = formatHomeText(ht.ctaCardTitle, 'Siap Kelola Periode {periode}?');
+  const ctaMatch = ctaTitleRaw.match(/^(.*?)(\bPeriode\s+.+)$/i);
+  const ctaTitleLead = ctaMatch ? ctaMatch[1] : ctaTitleRaw;
+  const ctaTitleAccent = ctaMatch ? ctaMatch[2] : '';
+
   const renderSection = (sectionId: string) => {
     switch (sectionId) {
       case 'hero': {
@@ -467,7 +479,7 @@ export function DashboardView({
                       {isAdmin && (
                         <button
                           type="button"
-                          onClick={onOpenSiteSettings}
+                          onClick={() => onOpenSiteSettings('identity')}
                           className="text-[11px] font-semibold px-3 py-1 rounded border border-white/30 bg-white/15 hover:bg-white/25 text-[var(--c-hero-ink)] cursor-pointer flex items-center gap-1 transition"
                         >
                           <Pencil className="w-3 h-3" /> Edit Sambutan
@@ -495,14 +507,16 @@ export function DashboardView({
                         onClick={() => onNavigate('proker')}
                         className="px-5 py-2.5 rounded-lg btn-primary text-xs sm:text-sm font-extrabold flex items-center gap-2 cursor-pointer"
                       >
-                        Lihat Program Kerja <ArrowRight className="w-4 h-4" />
+                        {formatHomeText(ht.heroCtaPrimaryLabel, 'Lihat Program Kerja')}{' '}
+                        <ArrowRight className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => onNavigate('pengurus')}
                         className="px-5 py-2.5 rounded-lg border border-white/30 bg-[var(--c-green)] hover:brightness-95 text-[var(--c-green-ink)] text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer transition"
                       >
-                        Database Pengurus <ArrowRight className="w-4 h-4 text-[var(--c-primary)]" />
+                        {formatHomeText(ht.heroCtaSecondaryLabel, 'Database Pengurus')}{' '}
+                        <ArrowRight className="w-4 h-4 text-[var(--c-primary)]" />
                       </button>
                     </div>
 
@@ -526,10 +540,10 @@ export function DashboardView({
                       </div>
                       <div className="text-xs leading-snug">
                         <p className="font-bold text-[var(--c-primary)] flex items-center gap-1 tabular-nums">
-                          {state.members.length}+ Pengurus Aktif &amp; SC
+                          {formatHomeText(ht.heroSocialProofLabel, '{jumlah}+ Pengurus Aktif & SC')}
                         </p>
                         <p className="text-[var(--c-hero-ink)]/80">
-                          Arsip terpadu periode {state.site.periodeBadge}
+                          {formatHomeText(ht.heroSocialProofSub, 'Arsip terpadu periode {periode}')}
                         </p>
                       </div>
                     </div>
@@ -624,7 +638,7 @@ export function DashboardView({
                       </span>
                       <div className="min-w-0">
                         <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[var(--c-secondary)]">
-                          Pengumuman Departemen
+                          {formatHomeText(ht.announcementTitle, 'Pengumuman Departemen')}
                         </p>
                         <p className="text-xs sm:text-[13.5px] font-semibold text-[var(--c-text)] whitespace-pre-wrap break-words leading-relaxed">
                           {state.site.announcement}
@@ -634,7 +648,7 @@ export function DashboardView({
                     {isAdmin && (
                       <button
                         type="button"
-                        onClick={onOpenSiteSettings}
+                        onClick={() => onOpenSiteSettings('identity')}
                         className="text-[11px] font-bold px-3 py-1.5 rounded-lg border border-[var(--c-border-strong)] bg-black/[0.03] hover:bg-black/[0.08] text-[var(--c-text)] shrink-0 cursor-pointer flex items-center gap-1 transition"
                       >
                         <Pencil className="w-3 h-3" /> Edit
@@ -663,7 +677,7 @@ export function DashboardView({
               <span className="hidden sm:block flex-1 max-w-28 futura-section-rule" />
               <div className="text-center">
                 <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--c-text)]">
-                  Akses Cepat Departemen
+                  {formatHomeText(ht.shortcutsSectionTitle, 'Akses Cepat Departemen')}
                 </h3>
                 {arrangeMode && (
                   <p className="text-[11px] theme-muted mt-0.5">
@@ -732,7 +746,7 @@ export function DashboardView({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight">
-                  Program Kerja
+                  {formatHomeText(ht.prokersSectionTitle, 'Program Kerja')}
                 </h3>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {[
@@ -1079,7 +1093,7 @@ export function DashboardView({
             <div className="flex items-center justify-center gap-4">
               <span className="hidden sm:block flex-1 max-w-28 futura-section-rule" />
               <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--c-text)] text-center">
-                Progres &amp; Agenda Departemen
+                {formatHomeText(ht.progressSectionTitle, 'Progres & Agenda Departemen')}
               </h3>
               <span className="hidden sm:block flex-1 max-w-28 futura-section-rule" />
             </div>
@@ -1113,13 +1127,29 @@ export function DashboardView({
               </div>
 
               {/* Solid Dynamic Accent CTA Card on the Right */}
-              <div className="xl:col-span-3 futura-dark-card rounded-2xl p-6 flex flex-col justify-between gap-4">
+              <div className="xl:col-span-3 futura-dark-card rounded-2xl p-6 flex flex-col justify-between gap-4 relative">
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenSiteSettings('home')}
+                    title="Edit teks kartu ajakan"
+                    className="self-end -mt-2 -mr-2 px-2.5 py-1 rounded-lg border border-white/25 bg-white/12 hover:bg-white/22 text-[10px] font-bold text-[var(--c-hero-ink)] flex items-center gap-1 cursor-pointer transition"
+                  >
+                    <Pencil className="w-2.5 h-2.5" /> Edit Teks
+                  </button>
+                )}
                 <div className="space-y-2 text-center">
                   <h4 className="text-lg font-extrabold leading-snug text-[var(--c-hero-ink)]">
-                    Siap Kelola <span className="text-[var(--c-primary)]">Periode {state.site.periodeBadge}?</span>
+                    {ctaTitleLead}
+                    {ctaTitleAccent && (
+                      <span className="text-[var(--c-primary)]">{ctaTitleAccent}</span>
+                    )}
                   </h4>
-                  <p className="text-xs text-[var(--c-hero-ink)]/82 leading-relaxed">
-                    Pantau timeline departemen, jadwal akademik IPB, dan dokumen penting dari satu dashboard.
+                  <p className="text-xs text-[var(--c-hero-ink)]/82 leading-relaxed whitespace-pre-wrap">
+                    {formatHomeText(
+                      ht.ctaCardDesc,
+                      'Pantau timeline departemen, jadwal akademik IPB, dan dokumen penting dari satu dashboard.'
+                    )}
                   </p>
                 </div>
                 <div className="space-y-2.5">
@@ -1128,14 +1158,16 @@ export function DashboardView({
                     onClick={() => onNavigate('kalender-dept')}
                     className="w-full py-2.5 px-4 rounded-lg btn-primary text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    Buka Kalender Dept <ArrowRight className="w-3.5 h-3.5" />
+                    {formatHomeText(ht.ctaCardPrimaryBtn, 'Buka Kalender Dept')}{' '}
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
                     onClick={() => onNavigate('arsip')}
                     className="w-full py-2.5 px-4 rounded-lg border border-white/25 bg-[var(--c-green)] hover:brightness-95 text-[var(--c-green-ink)] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition"
                   >
-                    <Archive className="w-3.5 h-3.5 text-[var(--c-primary)]" /> Arsip Periode Lalu
+                    <Archive className="w-3.5 h-3.5 text-[var(--c-primary)]" />{' '}
+                    {formatHomeText(ht.ctaCardSecondaryBtn, 'Arsip Periode Lalu')}
                   </button>
                 </div>
               </div>
@@ -1153,7 +1185,9 @@ export function DashboardView({
               <div className="glass-card p-6 flex flex-col justify-between gap-4 h-full bg-white">
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-extrabold text-base tracking-tight">Pemenang STNK</h3>
+                    <h3 className="font-extrabold text-base tracking-tight">
+                      {formatHomeText(ht.stnkCardTitle, 'Pemenang STNK')}
+                    </h3>
                     <button
                       type="button"
                       onClick={() => onNavigate('stnk')}
@@ -1248,7 +1282,7 @@ export function DashboardView({
               <div className="glass-card p-6 space-y-4 h-full bg-white">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-extrabold text-base tracking-tight">
-                    Panduan &amp; Timeline Terdekat
+                    {formatHomeText(ht.resourcesCardTitle, 'Panduan & Timeline Terdekat')}
                   </h3>
                   <button
                     type="button"
@@ -1327,14 +1361,29 @@ export function DashboardView({
             node: (
               <div className="futura-dark-card rounded-2xl p-6 flex flex-col justify-between gap-4 h-full">
                 <div className="space-y-2">
-                  <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[var(--c-primary)]">
-                    Akses Kilat
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[var(--c-primary)]">
+                      {formatHomeText(ht.quickSearchBadge, 'Akses Kilat')}
+                    </p>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenSiteSettings('home')}
+                        title="Edit teks kartu"
+                        className="p-1 rounded-lg border border-white/25 bg-white/12 hover:bg-white/22 text-[var(--c-hero-ink)] cursor-pointer transition"
+                      >
+                        <Pencil className="w-2.5 h-2.5" />
+                      </button>
+                    )}
+                  </div>
                   <h3 className="text-lg font-extrabold text-[var(--c-hero-ink)] leading-snug">
-                    Cari Dokumen &amp; Arsip
+                    {formatHomeText(ht.quickSearchTitle, 'Cari Dokumen & Arsip')}
                   </h3>
-                  <p className="text-xs text-[var(--c-hero-ink)]/82 leading-relaxed">
-                    Temukan proker, nama pengurus, nomor surat, atau notulensi rapat dalam hitungan detik.
+                  <p className="text-xs text-[var(--c-hero-ink)]/82 leading-relaxed whitespace-pre-wrap">
+                    {formatHomeText(
+                      ht.quickSearchDesc,
+                      'Temukan proker, nama pengurus, nomor surat, atau notulensi rapat dalam hitungan detik.'
+                    )}
                   </p>
                 </div>
                 <div className="space-y-2.5">
@@ -1353,7 +1402,8 @@ export function DashboardView({
                     onClick={() => onNavigate('notulensi')}
                     className="w-full py-2.5 px-4 rounded-lg btn-primary text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <FileText className="w-3.5 h-3.5" /> Buka Notulensi Rapat
+                    <FileText className="w-3.5 h-3.5" />{' '}
+                    {formatHomeText(ht.quickSearchBtnLabel, 'Buka Notulensi Rapat')}
                   </button>
                 </div>
               </div>
@@ -1419,6 +1469,13 @@ export function DashboardView({
                   <RotateCcw className="w-3.5 h-3.5" /> Reset Urutan
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => onOpenSiteSettings('home')}
+                className="px-3 py-1.5 rounded-xl border theme-border bg-white hover:bg-black/5 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <Pencil className="w-3.5 h-3.5" /> Edit Teks Beranda
+              </button>
               <button
                 type="button"
                 onClick={() => setArrangeModeRaw((v) => !v)}

@@ -30,6 +30,7 @@ import {
 import { safeUrl, uid } from '../../tcData';
 import type {
   TcArchiveState,
+  TcHomeTexts,
   TcIconName,
   TcMenuItem,
   TcMenuType,
@@ -214,6 +215,7 @@ export function AdminLoginModal({
 export function SiteSettingsModal({
   open,
   site,
+  initialTab = 'identity',
   driveToken,
   onConnectDrive,
   onDriveTokenExpired,
@@ -224,6 +226,7 @@ export function SiteSettingsModal({
 }: {
   open: boolean;
   site: TcSiteSettings;
+  initialTab?: 'identity' | 'home';
   driveToken?: string | null;
   onConnectDrive?: () => Promise<string | null>;
   onDriveTokenExpired?: () => void;
@@ -233,10 +236,22 @@ export function SiteSettingsModal({
   onSave: (next: TcSiteSettings) => void;
 }) {
   const [form, setForm] = useState<TcSiteSettings>(site);
+  const [tab, setTab] = useState<'identity' | 'home'>(initialTab);
   const [logoError, setLogoError] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState<'device' | 'drive' | null>(null);
   const logoFileRef = useRef<HTMLInputElement | null>(null);
   const logoDriveRef = useRef<HTMLInputElement | null>(null);
+
+  const homeTexts = form.homeTexts || {};
+  const setHomeText = (key: keyof TcHomeTexts, value: string) => {
+    setForm((prev) => ({
+      ...prev,
+      homeTexts: {
+        ...(prev.homeTexts || {}),
+        [key]: value,
+      },
+    }));
+  };
 
   const previewLogoSrc = safeImageSrc(form.logoUrl || '');
 
@@ -328,6 +343,29 @@ export function SiteSettingsModal({
       }
     >
       <form id="site-settings-form" onSubmit={handleSubmit} className="space-y-3.5 text-xs">
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-black/[0.04] border theme-border">
+          <button
+            type="button"
+            onClick={() => setTab('identity')}
+            className={`py-2 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
+              tab === 'identity' ? 'btn-primary' : 'hover:bg-black/5 theme-muted'
+            }`}
+          >
+            Identitas &amp; Hero
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('home')}
+            className={`py-2 px-3 rounded-lg text-xs font-bold transition cursor-pointer ${
+              tab === 'home' ? 'btn-primary' : 'hover:bg-black/5 theme-muted'
+            }`}
+          >
+            Teks Beranda Lainnya
+          </button>
+        </div>
+
+        {tab === 'identity' ? (
+          <>
         {/* Logo Upload & Preview Box */}
         <div className="p-3.5 rounded-2xl border theme-border bg-black/[0.02] space-y-3">
           <div className="flex items-start gap-3.5">
@@ -563,6 +601,226 @@ export function SiteSettingsModal({
             className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
           />
         </label>
+          </>
+        ) : (
+          <div className="space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl border theme-border bg-black/[0.02]">
+              <p className="text-[11px] theme-muted leading-relaxed flex-1 min-w-[200px]">
+                Kosongkan kolom untuk memakai teks bawaan. Kamu bisa pakai{' '}
+                <code className="font-mono font-bold text-[var(--c-text)]">{'{periode}'}</code>{' '}
+                untuk otomatis menampilkan badge periode ({form.periodeBadge || '2026/2027'}) dan{' '}
+                <code className="font-mono font-bold text-[var(--c-text)]">{'{jumlah}'}</code>{' '}
+                untuk jumlah anggota.
+              </p>
+              <button
+                type="button"
+                onClick={() => setForm((prev) => ({ ...prev, homeTexts: {} }))}
+                className="px-2.5 py-1.5 rounded-xl border theme-border hover:bg-black/5 text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <RotateCcw className="w-3 h-3" /> Reset Bawaan
+              </button>
+            </div>
+
+            {/* Kartu Ajakan / CTA Periode */}
+            <div className="p-3.5 rounded-2xl border theme-border space-y-2.5">
+              <p className="font-extrabold text-xs">Kartu Ajakan &ldquo;Siap Kelola Periode&rdquo;</p>
+              <label className="block space-y-1">
+                <span className="font-semibold">Judul Kartu Ajakan</span>
+                <input
+                  value={homeTexts.ctaCardTitle || ''}
+                  onChange={(e) => setHomeText('ctaCardTitle', e.target.value)}
+                  placeholder="Siap Kelola Periode {periode}?"
+                  className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-semibold">Deskripsi Kartu Ajakan</span>
+                <textarea
+                  rows={2}
+                  value={homeTexts.ctaCardDesc || ''}
+                  onChange={(e) => setHomeText('ctaCardDesc', e.target.value)}
+                  placeholder="Pantau timeline departemen, jadwal akademik IPB, dan dokumen penting dari satu dashboard."
+                  className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent resize-y"
+                />
+              </label>
+              <div className="grid sm:grid-cols-2 gap-2.5">
+                <label className="block space-y-1">
+                  <span className="font-semibold">Teks Tombol Utama</span>
+                  <input
+                    value={homeTexts.ctaCardPrimaryBtn || ''}
+                    onChange={(e) => setHomeText('ctaCardPrimaryBtn', e.target.value)}
+                    placeholder="Buka Kalender Dept"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold">Teks Tombol Kedua</span>
+                  <input
+                    value={homeTexts.ctaCardSecondaryBtn || ''}
+                    onChange={(e) => setHomeText('ctaCardSecondaryBtn', e.target.value)}
+                    placeholder="Arsip Periode Lalu"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Tombol & Info Hero */}
+            <div className="p-3.5 rounded-2xl border theme-border space-y-2.5">
+              <p className="font-extrabold text-xs">Tombol &amp; Info Kecil di Hero</p>
+              <div className="grid sm:grid-cols-2 gap-2.5">
+                <label className="block space-y-1">
+                  <span className="font-semibold">Tombol Hero Utama</span>
+                  <input
+                    value={homeTexts.heroCtaPrimaryLabel || ''}
+                    onChange={(e) => setHomeText('heroCtaPrimaryLabel', e.target.value)}
+                    placeholder="Lihat Program Kerja"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold">Tombol Hero Kedua</span>
+                  <input
+                    value={homeTexts.heroCtaSecondaryLabel || ''}
+                    onChange={(e) => setHomeText('heroCtaSecondaryLabel', e.target.value)}
+                    placeholder="Database Pengurus"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold">Label Jumlah Pengurus</span>
+                  <input
+                    value={homeTexts.heroSocialProofLabel || ''}
+                    onChange={(e) => setHomeText('heroSocialProofLabel', e.target.value)}
+                    placeholder="{jumlah}+ Pengurus Aktif & SC"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold">Keterangan Bawah Pengurus</span>
+                  <input
+                    value={homeTexts.heroSocialProofSub || ''}
+                    onChange={(e) => setHomeText('heroSocialProofSub', e.target.value)}
+                    placeholder="Arsip terpadu periode {periode}"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Pengumuman & Judul Bagian */}
+            <div className="p-3.5 rounded-2xl border theme-border space-y-2.5">
+              <p className="font-extrabold text-xs">Pengumuman &amp; Judul Bagian</p>
+              <div className="grid sm:grid-cols-2 gap-2.5">
+                <label className="block space-y-1">
+                  <span className="font-semibold">Label Banner Pengumuman</span>
+                  <input
+                    value={homeTexts.announcementTitle || ''}
+                    onChange={(e) => setHomeText('announcementTitle', e.target.value)}
+                    placeholder="Pengumuman Departemen"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold">Judul Bagian Akses Cepat</span>
+                  <input
+                    value={homeTexts.shortcutsSectionTitle || ''}
+                    onChange={(e) => setHomeText('shortcutsSectionTitle', e.target.value)}
+                    placeholder="Akses Cepat Departemen"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold">Judul Bagian Program Kerja</span>
+                  <input
+                    value={homeTexts.prokersSectionTitle || ''}
+                    onChange={(e) => setHomeText('prokersSectionTitle', e.target.value)}
+                    placeholder="Program Kerja"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold">Judul Bagian Progres</span>
+                  <input
+                    value={homeTexts.progressSectionTitle || ''}
+                    onChange={(e) => setHomeText('progressSectionTitle', e.target.value)}
+                    placeholder="Progres & Agenda Departemen"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Kartu Cari Cepat & Notulensi */}
+            <div className="p-3.5 rounded-2xl border theme-border space-y-2.5">
+              <p className="font-extrabold text-xs">Kartu &ldquo;Cari Dokumen &amp; Arsip&rdquo;</p>
+              <div className="grid sm:grid-cols-2 gap-2.5">
+                <label className="block space-y-1">
+                  <span className="font-semibold">Label Kecil</span>
+                  <input
+                    value={homeTexts.quickSearchBadge || ''}
+                    onChange={(e) => setHomeText('quickSearchBadge', e.target.value)}
+                    placeholder="Akses Kilat"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold">Judul Kartu</span>
+                  <input
+                    value={homeTexts.quickSearchTitle || ''}
+                    onChange={(e) => setHomeText('quickSearchTitle', e.target.value)}
+                    placeholder="Cari Dokumen & Arsip"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+              </div>
+              <label className="block space-y-1">
+                <span className="font-semibold">Deskripsi Kartu</span>
+                <textarea
+                  rows={2}
+                  value={homeTexts.quickSearchDesc || ''}
+                  onChange={(e) => setHomeText('quickSearchDesc', e.target.value)}
+                  placeholder="Temukan proker, nama pengurus, nomor surat, atau notulensi rapat dalam hitungan detik."
+                  className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent resize-y"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-semibold">Teks Tombol Bawah</span>
+                <input
+                  value={homeTexts.quickSearchBtnLabel || ''}
+                  onChange={(e) => setHomeText('quickSearchBtnLabel', e.target.value)}
+                  placeholder="Buka Notulensi Rapat"
+                  className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                />
+              </label>
+            </div>
+
+            {/* Judul Kartu STNK & Panduan */}
+            <div className="p-3.5 rounded-2xl border theme-border space-y-2.5">
+              <p className="font-extrabold text-xs">Judul Kartu Bagian Bawah</p>
+              <div className="grid sm:grid-cols-2 gap-2.5">
+                <label className="block space-y-1">
+                  <span className="font-semibold">Judul Kartu STNK</span>
+                  <input
+                    value={homeTexts.stnkCardTitle || ''}
+                    onChange={(e) => setHomeText('stnkCardTitle', e.target.value)}
+                    placeholder="Pemenang STNK"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="font-semibold">Judul Kartu Panduan &amp; Timeline</span>
+                  <input
+                    value={homeTexts.resourcesCardTitle || ''}
+                    onChange={(e) => setHomeText('resourcesCardTitle', e.target.value)}
+                    placeholder="Panduan & Timeline Terdekat"
+                    className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+        )}
       </form>
     </TcModal>
   );
