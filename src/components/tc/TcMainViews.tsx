@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArrowRight,
@@ -1572,6 +1572,19 @@ export function ProkerView({
   const [lightboxImage, setLightboxImage] = useState<{ url: string; caption: string } | null>(null);
   const [galleryUrlDraft, setGalleryUrlDraft] = useState('');
   const [galleryCaptionDraft, setGalleryCaptionDraft] = useState('');
+  const [focusMastersheet, setFocusMastersheet] = useState(false);
+  const mastersheetInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (modalOpen && focusMastersheet) {
+      const timer = window.setTimeout(() => {
+        mastersheetInputRef.current?.focus();
+        mastersheetInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+      setFocusMastersheet(false);
+      return () => window.clearTimeout(timer);
+    }
+  }, [modalOpen, focusMastersheet]);
 
   const evalProker = useMemo(
     () => state.prokers.find((p) => p.id === evalProkerId) || null,
@@ -1595,6 +1608,7 @@ export function ProkerView({
     funding: '',
     pj: '',
     link: '',
+    mastersheetUrl: '',
     status: 'Perencanaan',
     note: '',
     imageUrl: '',
@@ -1615,15 +1629,17 @@ export function ProkerView({
 
   const openAdd = () => {
     setEditing(null);
+    setFocusMastersheet(false);
     setForm(emptyProker());
     setGalleryUrlDraft('');
     setGalleryCaptionDraft('');
     setModalOpen(true);
   };
 
-  const openEdit = (p: TcProker) => {
+  const openEdit = (p: TcProker, focusSheet = false) => {
     setEditing(p);
-    setForm({ ...p, images: p.images || [] });
+    setFocusMastersheet(focusSheet);
+    setForm({ ...p, mastersheetUrl: p.mastersheetUrl || '', images: p.images || [] });
     setGalleryUrlDraft('');
     setGalleryCaptionDraft('');
     setModalOpen(true);
@@ -1638,7 +1654,7 @@ export function ProkerView({
   const exportCsv = () => {
     downloadCSV(
       'program-kerja-pddk-tc-sv-ipb.csv',
-      ['Nama', 'Kepanjangan', 'Kategori', 'Periode', 'Status', 'Tanggal', 'Lokasi', 'Pendanaan', 'PJ', 'Deskripsi', 'Output', 'Link', 'Folder Drive PDDK', 'Skor Evaluasi', 'Peserta', 'Catatan'],
+      ['Nama', 'Kepanjangan', 'Kategori', 'Periode', 'Status', 'Tanggal', 'Lokasi', 'Pendanaan', 'PJ', 'Deskripsi', 'Output', 'Link', 'Link Mastersheet', 'Folder Drive PDDK', 'Skor Evaluasi', 'Peserta', 'Catatan'],
       filtered.map((p) => [
         p.name,
         p.fullName,
@@ -1652,6 +1668,7 @@ export function ProkerView({
         p.desc,
         p.output,
         p.link,
+        p.mastersheetUrl || '',
         p.driveFolderUrl || '',
         p.evaluation?.score ? `${p.evaluation.score}/5` : '',
         p.evaluation?.participants || '',
@@ -1898,6 +1915,27 @@ export function ProkerView({
                         Proposal <ExternalLink className="w-3 h-3" />
                       </a>
                     )}
+                    {p.mastersheetUrl?.trim() ? (
+                      <a
+                        href={safeUrl(p.mastersheetUrl.trim())}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1.5 rounded-xl border border-emerald-600/35 bg-emerald-600/10 text-emerald-900 hover:bg-emerald-600/18 inline-flex items-center gap-1.5 font-bold transition"
+                        title="Buka Mastersheet program kerja"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5" /> Mastersheet
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    ) : isAdmin ? (
+                      <button
+                        type="button"
+                        onClick={() => openEdit(p, true)}
+                        className="px-2.5 py-1.5 rounded-xl border border-dashed border-emerald-600/45 hover:bg-emerald-600/10 text-emerald-900 inline-flex items-center gap-1 font-bold cursor-pointer transition"
+                        title="Tambahkan link Mastersheet untuk proker ini"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5" /> + Mastersheet
+                      </button>
+                    ) : null}
                     {onNavigate && findMainDeptEvent(state.deptEvents || [], p) && (
                       <button
                         type="button"
@@ -2004,7 +2042,14 @@ export function ProkerView({
           onSubmit={(e) => {
             e.preventDefault();
             if (!form.name.trim()) return;
-            onSaveProker({ ...form, name: form.name.trim() }, !editing);
+            onSaveProker(
+              {
+                ...form,
+                name: form.name.trim(),
+                mastersheetUrl: (form.mastersheetUrl || '').trim(),
+              },
+              !editing
+            );
             setModalOpen(false);
           }}
           className="space-y-3 text-xs"
@@ -2153,6 +2198,28 @@ export function ProkerView({
               />
             </label>
           </div>
+          <label className="block space-y-1">
+            <span className="font-semibold flex items-center gap-1.5">
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" /> Link Mastersheet (Google Sheets / Excel / Drive)
+            </span>
+            <input
+              ref={mastersheetInputRef}
+              value={form.mastersheetUrl || ''}
+              onChange={(e) => setForm({ ...form, mastersheetUrl: e.target.value })}
+              placeholder="https://docs.google.com/spreadsheets/d/..."
+              className="w-full px-3 py-2 rounded-xl border theme-border bg-transparent"
+            />
+            {form.mastersheetUrl?.trim() && (
+              <a
+                href={safeUrl(form.mastersheetUrl.trim())}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 hover:underline pt-0.5"
+              >
+                <ExternalLink className="w-3 h-3" /> Cek link Mastersheet
+              </a>
+            )}
+          </label>
           <label className="block space-y-1">
             <span className="font-semibold">Deskripsi Program</span>
             <textarea

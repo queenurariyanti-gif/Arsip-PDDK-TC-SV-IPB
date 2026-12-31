@@ -188,6 +188,7 @@ export interface TcProker {
   funding: string;
   pj: string;
   link: string;
+  mastersheetUrl?: string;
   status: string;
   note: string;
   imageUrl?: string;
